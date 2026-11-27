@@ -11,6 +11,9 @@ ServerSignature Off
     Require all denied
 </FilesMatch>
 
+# Dossiers cachés (.git, .vscode…) : leurs fichiers ne commencent pas par un point, on bloque donc le chemin entier
+RedirectMatch 404 /\.[^/]+/
+
 # Taille maximale d'un envoi (photos du catalogue) : 10 Mo
 LimitRequestBody 10485760
 

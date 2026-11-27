@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $st->execute([$c['id'], date('Y-m-d H:i:s', time() - 3600)]);
             $h = $st->fetch();
             if (!url_site()) {
-                error_log('Mot de passe oublié : SITE_URL est vide dans inc/config.php, aucun lien envoyé.');
+                error_log('Mot de passe oublié : SITE_URL est vide dans inc/secrets.php, aucun lien envoyé.');
             } elseif ($h['n'] < 3 && (!$h['d'] || strtotime($h['d']) < time() - 120)) {
                 $jeton = bin2hex(random_bytes(32));
                 db()->prepare('UPDATE reinitialisations SET utilise = 1 WHERE client_id = ?')->execute([$c['id']]);

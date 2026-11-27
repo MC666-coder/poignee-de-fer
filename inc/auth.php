@@ -67,7 +67,7 @@ function normaliser_tel(string $indicatif, string $numero): ?string {
 
 // Au Gabon, certains écrivent le 0 initial et d'autres non : on accepte les deux formes
 function variantes_tel(?string $tel): array {
-    if (!$tel) return [''];
+    if (!$tel) return ['', ''];          // numéro invalide : deux valeurs vides (la requête attend 2 paramètres)
     if (str_starts_with($tel, '2410')) return [$tel, '241' . substr($tel, 4)];
     if (str_starts_with($tel, '241')) return [$tel, '2410' . substr($tel, 3)];
     return [$tel, $tel];
