@@ -1,0 +1,159 @@
+<?php
+require __DIR__ . '/_base.php';
+exiger_admin();
+$ajax = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
+
+const DOSSIER_PHOTOS = 'img/produits/';
+$err = [];
+
+function trouver(string $ref): ?array {
+    $st = db()->prepare('SELECT * FROM produits WHERE ref = ?');
+    $st->execute([$ref]);
+    return $st->fetch() ?: null;
+}
+function nouvelle_ref(): string {
+    $max = 0;
+    foreach (db()->query('SELECT ref FROM produits') as $r) if (preg_match('/^PF-(\d+)$/', $r['ref'], $m)) $max = max($max, (int)$m[1]);
+    return sprintf('PF-%02d', $max + 1);
+}
+function supprimer_photo(?string $img): void {
+    if ($img && str_starts_with($img, DOSSIER_PHOTOS)) @unlink(__DIR__ . '/../' . $img);
+}
+
+// La photo est redessinée pixel par pixel (si GD est disponible) : tout code caché dedans disparaît,
+// et elle est réduite à 1200 px maximum pour que le site reste rapide sur mobile.
+function enregistrer_photo(string $tmp, string $dest, int $type): bool {
+    if (!is_uploaded_file($tmp)) return false;
+    if (!function_exists('imagecreatefromstring')) return move_uploaded_file($tmp, $dest);
+    $src = @imagecreatefromstring((string)file_get_contents($tmp));
+    if (!$src) return false;
+    $w = imagesx($src); $h = imagesy($src); $k = min(1, 1200 / max($w, $h));
+    $img = imagecreatetruecolor(max(1, (int)($w * $k)), max(1, (int)($h * $k)));
+    imagealphablending($img, false); imagesavealpha($img, true);
+    imagecopyresampled($img, $src, 0, 0, 0, 0, imagesx($img), imagesy($img), $w, $h);
+    $ok = match ($type) {
+        IMAGETYPE_PNG => imagepng($img, $dest, 7),
+        IMAGETYPE_WEBP => function_exists('imagewebp') ? imagewebp($img, $dest, 85) : false,
+        default => imagejpeg($img, $dest, 85),
+    };
+    imagedestroy($src); imagedestroy($img);
+    return $ok;
+}
+
+// ---------- enregistrement (ajout ou modification), appelé sans recharger la page ----------
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    header('Content-Type: application/json; charset=utf-8');
+    $repondre = fn(array $d) => exit(json_encode($d, JSON_UNESCAPED_UNICODE));
+    if (!csrf_ok()) $repondre(['err' => ['La page a expiré. Rechargez-la.']]);
+    $p = trouver((string)($_POST['ref'] ?? ''));
+
+    $nom = trim((string)($_POST['nom'] ?? ''));
+    $prix = (int)preg_replace('/\D+/', '', (string)($_POST['prix'] ?? ''));
+    $cat = (string)($_POST['cat'] ?? '');
+    $desc = trim((string)($_POST['description'] ?? ''));
+    $badge = trim((string)($_POST['badge'] ?? ''));
+    if (mb_strlen($nom) < 2 || mb_strlen($nom) > 120) $err[] = 'Donnez un nom à la montre.';
+    if ($prix < 100 || $prix > 100000000) $err[] = 'Indiquez un prix en FCFA.';
+    if (!isset(CATEGORIES[$cat])) $err[] = 'Choisissez une catégorie : pour lui, pour elle ou coffret.';
+    if (mb_strlen($desc) > 255) $err[] = 'La description est trop longue (255 caractères maximum).';
+    if (mb_strlen($badge) > 40) $err[] = "L'étiquette est trop longue (40 caractères maximum).";
+
+    $img = $p['img'] ?? null;
+    $nouvelle = null;
+    $f = $_FILES['photo'] ?? null;
+    if (!$err && $f && $f['error'] !== UPLOAD_ERR_NO_FILE) {
+        $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
+        $info = $f['error'] === UPLOAD_ERR_OK ? @getimagesize($f['tmp_name']) : false;
+        if (!$info || !isset($types[$info[2]])) $err[] = 'La photo doit être une image JPG, PNG ou WEBP.';
+        elseif ($f['size'] > 8 * 1024 * 1024) $err[] = 'La photo est trop lourde (8 Mo maximum).';
+        else {
+            $dir = __DIR__ . '/../' . DOSSIER_PHOTOS;
+            if (!is_dir($dir)) mkdir($dir, 0775, true);
+            $nouvelle = DOSSIER_PHOTOS . bin2hex(random_bytes(6)) . '.' . $types[$info[2]];
+            if (!enregistrer_photo($f['tmp_name'], __DIR__ . '/../' . $nouvelle, $info[2])) { $err[] = "La photo n'a pas pu être enregistrée."; $nouvelle = null; }
+        }
+    }
+    if ($err) { if ($nouvelle) supprimer_photo($nouvelle); $repondre(['err' => $err]); }
+
+    if ($nouvelle) { if ($p) supprimer_photo($p['img']); $img = $nouvelle; }
+    elseif (!empty($_POST['sans_photo'])) { if ($p) supprimer_photo($p['img']); $img = null; }
+
+    $moi = admin_moi()['identifiant'];
+    if ($p) {
+        db()->prepare('UPDATE produits SET nom = ?, prix = ?, cat = ?, description = ?, badge = ?, img = ? WHERE id = ?')
+            ->execute([$nom, $prix, $cat, $desc ?: null, $badge ?: null, $img, $p['id']]);
+        $ref = $p['ref'];
+        $msg = "« $nom » est mise à jour.";
+        $diff = difference_produit($p, ['nom' => $nom, 'prix' => $prix, 'cat' => $cat, 'description' => $desc ?: null, 'badge' => $badge ?: null, 'img' => $img]);
+        if ($diff) journaliser($moi, 'catalogue', 'modifiee', $ref, "a modifié « $nom » : " . implode(', ', $diff));
+    } else {
+        $ref = nouvelle_ref();
+        db()->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$ref, $nom, $cat, $prix, $desc ?: null, $img, $badge ?: null, now()]);
+        $msg = "« $nom » est ajoutée à la collection, en première position.";
+        journaliser($moi, 'catalogue', 'ajoutee', $ref, "a ajouté « $nom » au catalogue (" . CATEGORIES[$cat] . ' · ' . fcfa($prix) . ')');
+    }
+    $repondre(['ok' => $msg, 'ref' => $ref, 'catalogue' => catalogue_admin()]);
+}
+
+admin_haut('Catalogue', 'catalogue');
+?>
+<div class="head">
+  <div><h1 class="t">Catalogue</h1><p class="lead" style="margin:0"><span class="live"><i></i> En direct</span> Ajoutez, modifiez ou retirez les montres : le site se met à jour tout seul.</p></div>
+  <a class="sbtn" href="../index.php?depuis=catalogue#collection">Voir la collection ↗</a>
+</div>
+
+<div id="cat-app">
+<div class="cat-grid">
+  <div class="panel" id="form">
+    <h2 id="ftitre">Ajouter une montre</h2>
+    <div class="vmsg" id="fmsg" role="status"></div>
+    <form class="f" id="pform" enctype="multipart/form-data" novalidate>
+      <?= csrf_field() ?>
+      <input type="hidden" name="ref" value="">
+      <div class="two-col">
+        <label>Nom de la montre <input name="nom" maxlength="120" placeholder="Seiko Presage Bleu"></label>
+        <label>Prix (FCFA) <input name="prix" inputmode="numeric" placeholder="55000"></label>
+      </div>
+      <div>
+        <div style="font-size:14px;font-weight:500;margin-bottom:8px">Catégorie</div>
+        <div class="cats">
+          <?php foreach (CATEGORIES as $k => $l): ?>
+            <label><input type="radio" name="cat" value="<?= $k ?>" <?= $k === 'homme' ? 'checked' : '' ?>><?= e($l) ?></label>
+          <?php endforeach; ?>
+        </div>
+      </div>
+      <label>Photo <span class="opt">(JPG, PNG ou WEBP, carrée de préférence)</span>
+        <input type="file" name="photo" id="i-photo" accept="image/jpeg,image/png,image/webp">
+      </label>
+      <label id="sans-wrap" class="sans" hidden><input type="checkbox" name="sans_photo" value="1" id="i-sans" style="width:auto;min-height:0"> Retirer la photo actuelle</label>
+      <label>Description <span class="opt">(facultatif)</span>
+        <textarea name="description" maxlength="255" placeholder="Cadran bleu, boîtier acier, bracelet cuir."></textarea>
+      </label>
+      <label>Étiquette <span class="opt">(facultatif, ex. Nouveau, Promo, Idée cadeau)</span>
+        <input name="badge" maxlength="40">
+      </label>
+      <div class="two-col">
+        <button class="btn gold" type="submit" id="fbtn">Ajouter au catalogue</button>
+        <button class="btn ghost" type="button" id="fannuler" hidden>Annuler</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="preview">
+    <div class="lbl">Aperçu dans la collection</div>
+    <div id="apercu"></div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Montres (<span id="pcount">0</span>)</h2>
+  <div class="prods" id="plist"></div>
+</div>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<script type="application/json" id="cat-init"><?= json_encode(['catalogue' => catalogue_admin(), 'style' => STYLE_DEFAUT], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script src="<?= asset('assets/js/app.js', '../') ?>"></script>
+<script src="<?= asset('admin/admin.js', '../') ?>"></script>
+<?php admin_bas();

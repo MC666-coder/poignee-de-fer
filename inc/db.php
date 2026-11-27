@@ -1,0 +1,225 @@
+<?php
+require_once __DIR__ . '/config.php';
+
+function db(): PDO {
+    static $pdo = null;
+    if ($pdo) return $pdo;
+    $opt = [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC];
+
+    try {
+        if (DB_DRIVER === 'sqlite') {
+            if (!is_dir(dirname(DB_SQLITE))) mkdir(dirname(DB_SQLITE), 0775, true);
+            $pdo = new PDO('sqlite:' . DB_SQLITE, null, null, $opt);
+            $auto = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+            $tail = '';
+        } else {
+            $pdo = new PDO('mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';charset=utf8mb4', DB_USER, DB_PASS, $opt);
+            $pdo->exec('CREATE DATABASE IF NOT EXISTS `' . DB_NAME . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+            $pdo->exec('USE `' . DB_NAME . '`');
+            $auto = 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
+            $tail = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
+        }
+    } catch (PDOException $e) {
+        http_response_code(500);
+        error_log('Poignée de Fer - base : ' . $e->getMessage());
+        $local = function_exists('en_local') && en_local();   // détail de l'erreur seulement sur ton PC
+        exit('<p style="font:16px sans-serif;padding:24px">Le site est momentanément indisponible. Réessayez dans quelques minutes.'
+            . ($local ? '<br><small>Vérifiez que WAMP est lancé (icône verte) et les réglages dans inc/secrets.php. Détail : ' . htmlspecialchars($e->getMessage()) . '</small>' : '') . '</p>');
+    }
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS clients (
+        id $auto,
+        nom VARCHAR(120) NOT NULL,
+        telephone VARCHAR(20) NOT NULL UNIQUE,
+        email VARCHAR(190) NULL UNIQUE,
+        quartier VARCHAR(120) NULL,
+        ville VARCHAR(80) NOT NULL DEFAULT 'Libreville',
+        mot_de_passe VARCHAR(255) NOT NULL,
+        cree_le DATETIME NOT NULL,
+        derniere_connexion DATETIME NULL
+    )$tail");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS commandes (
+        id $auto,
+        client_id INT NULL,
+        ref VARCHAR(20) NOT NULL,
+        produit VARCHAR(120) NOT NULL,
+        prix INT NOT NULL,
+        statut VARCHAR(30) NOT NULL DEFAULT 'Envoyée sur WhatsApp',
+        cree_le DATETIME NOT NULL
+    )$tail");
+
+    // Suivi des commandes (n° de commande, étape, qui l'a traitée et quand)
+    $nouv = [
+        'numero' => 'VARCHAR(20) NULL',
+        'etat' => "VARCHAR(20) NOT NULL DEFAULT 'attente'",
+        'maj_le' => 'DATETIME NULL',
+        'par' => 'VARCHAR(60) NULL',
+        'valide_le' => 'DATETIME NULL',
+        'expedie_le' => 'DATETIME NULL',
+        'termine_le' => 'DATETIME NULL',
+        // Étapes « Payée » et « En cours de traitement »
+        'paye_le' => 'DATETIME NULL',
+        'traitement_le' => 'DATETIME NULL',
+        // Coordonnées données au moment de commander (indispensables pour les clients sans compte)
+        'tel' => 'VARCHAR(20) NULL',
+        'nom_client' => 'VARCHAR(120) NULL',
+        'quartier_client' => 'VARCHAR(120) NULL',
+        // Dernière étape dont le client a été prévenu sur WhatsApp
+        'wa_etape' => 'VARCHAR(20) NULL',
+    ];
+    $migrer = !colonne_existe($pdo, 'commandes', 'etat');
+    $sansTel = !colonne_existe($pdo, 'commandes', 'tel');
+    foreach ($nouv as $col => $type) if (!colonne_existe($pdo, 'commandes', $col)) $pdo->exec("ALTER TABLE commandes ADD COLUMN $col $type");
+    if ($sansTel) {
+        // Anciennes commandes passées avec un compte : on reprend le numéro du compte
+        $pdo->exec('UPDATE commandes SET tel = (SELECT telephone FROM clients WHERE clients.id = commandes.client_id) WHERE tel IS NULL AND client_id IS NOT NULL');
+        // Les étapes déjà franchies avant cette mise à jour ne renvoient pas de message WhatsApp
+        $pdo->exec('UPDATE commandes SET wa_etape = etat WHERE wa_etape IS NULL');
+    }
+    if ($migrer) {
+        // Anciennes commandes : on reprend leur ancien statut
+        $pdo->exec("UPDATE commandes SET etat = CASE statut
+            WHEN 'Confirmée' THEN 'recue' WHEN 'Payée' THEN 'recue' WHEN 'Livrée' THEN 'terminee' WHEN 'Annulée' THEN 'annulee' ELSE 'attente' END,
+            maj_le = cree_le");
+    }
+    $pdo->exec("UPDATE commandes SET numero = " . (DB_DRIVER === 'sqlite' ? "'CMD-' || (1000 + id)" : "CONCAT('CMD-', 1000 + id)") . " WHERE numero IS NULL");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS reinitialisations (
+        id $auto,
+        client_id INT NOT NULL,
+        jeton CHAR(64) NOT NULL UNIQUE,
+        expire_le DATETIME NOT NULL,
+        utilise TINYINT NOT NULL DEFAULT 0,
+        cree_le DATETIME NOT NULL
+    )$tail");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS admins (
+        id $auto,
+        identifiant VARCHAR(60) NOT NULL UNIQUE,
+        email VARCHAR(190) NULL,
+        mot_de_passe VARCHAR(255) NOT NULL,
+        cree_le DATETIME NOT NULL
+    )$tail");
+    // Mise à jour d'une base créée avant l'ajout de l'e-mail admin
+    if (!colonne_existe($pdo, 'admins', 'email')) $pdo->exec('ALTER TABLE admins ADD COLUMN email VARCHAR(190) NULL');
+    // Double authentification : clé de l'application, dernier code utilisé, codes de secours (empreintes)
+    foreach (['totp_cle' => 'VARCHAR(64) NULL', 'totp_actif' => 'TINYINT NOT NULL DEFAULT 0', 'totp_dernier' => 'BIGINT NOT NULL DEFAULT 0', 'codes_secours' => 'TEXT NULL'] as $col => $type)
+        if (!colonne_existe($pdo, 'admins', $col)) $pdo->exec("ALTER TABLE admins ADD COLUMN $col $type");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS appareils_confiance (
+        id $auto,
+        admin_id INT NOT NULL,
+        jeton CHAR(64) NOT NULL UNIQUE,
+        appareil VARCHAR(120) NULL,
+        ip VARCHAR(45) NULL,
+        cree_le DATETIME NOT NULL,
+        vu_le DATETIME NULL,
+        expire_le DATETIME NOT NULL
+    )$tail");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS admin_codes (
+        id $auto,
+        admin_id INT NOT NULL,
+        code CHAR(64) NOT NULL,
+        expire_le DATETIME NOT NULL,
+        essais TINYINT NOT NULL DEFAULT 0,
+        utilise TINYINT NOT NULL DEFAULT 0,
+        cree_le DATETIME NOT NULL
+    )$tail");
+    // Compte de démo « demo / demo » : créé uniquement sur ton PC, jamais sur le site en ligne
+    if (function_exists('en_local') && en_local() && !$pdo->query('SELECT COUNT(*) FROM admins')->fetchColumn()) {
+        $pdo->prepare('INSERT INTO admins (identifiant, mot_de_passe, cree_le) VALUES (?, ?, ?)')
+            ->execute(['demo', password_hash('demo', PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
+    }
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS admin_reinit (
+        id $auto,
+        admin_id INT NOT NULL,
+        jeton CHAR(64) NOT NULL UNIQUE,
+        expire_le DATETIME NOT NULL,
+        utilise TINYINT NOT NULL DEFAULT 0,
+        cree_le DATETIME NOT NULL
+    )$tail");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS tentatives (
+        id $auto,
+        cle VARCHAR(190) NOT NULL,
+        cree_le DATETIME NOT NULL
+    )$tail");
+    if (DB_DRIVER === 'sqlite') $pdo->exec('CREATE INDEX IF NOT EXISTS idx_tent ON tentatives (cle, cree_le)');
+    elseif (!$pdo->query("SHOW INDEX FROM tentatives WHERE Key_name = 'idx_tent'")->fetch()) $pdo->exec('CREATE INDEX idx_tent ON tentatives (cle, cree_le)');
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS journal_admin (
+        id $auto,
+        identifiant VARCHAR(190) NOT NULL,
+        ip VARCHAR(45) NOT NULL,
+        reussi TINYINT NOT NULL,
+        cree_le DATETIME NOT NULL
+    )$tail");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS historique (
+        id $auto,
+        cree_le DATETIME NOT NULL,
+        admin VARCHAR(60) NOT NULL,
+        type VARCHAR(20) NOT NULL,
+        action VARCHAR(30) NOT NULL,
+        cible VARCHAR(40) NULL,
+        texte VARCHAR(400) NOT NULL,
+        details TEXT NULL
+    )$tail");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS reglages (
+        cle VARCHAR(60) NOT NULL PRIMARY KEY,
+        valeur TEXT NOT NULL
+    )$tail");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS abonnements_push (
+        id $auto,
+        admin_id INT NOT NULL,
+        endpoint TEXT NOT NULL,
+        endpoint_hash CHAR(64) NOT NULL UNIQUE,
+        p256dh VARCHAR(200) NOT NULL,
+        auth VARCHAR(100) NOT NULL,
+        appareil VARCHAR(120) NULL,
+        pref_commandes TINYINT NOT NULL DEFAULT 1,
+        pref_catalogue TINYINT NOT NULL DEFAULT 1,
+        calme TINYINT NOT NULL DEFAULT 1,
+        cree_le DATETIME NOT NULL
+    )$tail");
+
+    $pdo->exec("CREATE TABLE IF NOT EXISTS produits (
+        id $auto,
+        ref VARCHAR(20) NOT NULL UNIQUE,
+        nom VARCHAR(120) NOT NULL,
+        cat VARCHAR(10) NOT NULL,
+        prix INT NOT NULL,
+        description VARCHAR(255) NULL,
+        img VARCHAR(190) NULL,
+        badge VARCHAR(40) NULL,
+        style TEXT NULL,
+        actif TINYINT NOT NULL DEFAULT 1,
+        cree_le DATETIME NOT NULL
+    )$tail");
+    // Première visite : on reprend les montres de départ
+    if (!$pdo->query('SELECT COUNT(*) FROM produits')->fetchColumn()) {
+        require_once __DIR__ . '/produits.php';
+        $ins = $pdo->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, style, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        foreach (PRODUITS_DEPART as $i => $p) {
+            $style = array_diff_key($p, array_flip(['id', 'nom', 'cat', 'prix', 'desc', 'img', 'badge']));
+            $ins->execute([$p['id'], $p['nom'], $p['cat'], $p['prix'], $p['desc'], $p['img'] ?? null, $p['badge'] ?? null, $style ? json_encode($style) : null, date('Y-m-d H:i:s', time() - 100 - $i)]);
+        }
+    }
+
+    return $pdo;
+}
+
+function colonne_existe(PDO $pdo, string $table, string $col): bool {
+    if (DB_DRIVER === 'sqlite') {
+        foreach ($pdo->query("PRAGMA table_info($table)") as $c) if ($c['name'] === $col) return true;
+        return false;
+    }
+    $st = $pdo->prepare("SHOW COLUMNS FROM `$table` LIKE ?");
+    $st->execute([$col]);
+    return (bool)$st->fetch();
+}
+
+function now(): string { return date('Y-m-d H:i:s'); }

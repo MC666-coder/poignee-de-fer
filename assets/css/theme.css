@@ -1,0 +1,95 @@
+/* ============================================================
+   Poignée de Fer — thème « Chocolat & Blanc » (J3), site officiel uniquement
+   Chargé après style.css par inc/header.php (l'admin garde ses couleurs).
+   Chocolat #22160F · chocolat clair #3A2619 · caramel #D9A066 · blanc
+   Pour revenir à l'ancien thème : retirer la ligne theme.css de inc/header.php.
+   ============================================================ */
+:root{
+  --night:#22160f; --choco2:#3a2619; --gold:#d9a066; --gold2:#f0c08e; --ivory:#ffffff; --soft:#dccbbb;
+  --line:rgba(217,160,102,.32); --glass:rgba(255,255,255,.06);
+  --cara:linear-gradient(135deg,#f0c08e,#b8783f); --cara-tx:#24140a; --brun:#a8692f;
+}
+body{background:var(--night);color:#fff}
+.sky{background:
+  radial-gradient(60% 50% at 15% 18%,rgba(160,100,55,.22),transparent 70%),
+  radial-gradient(55% 45% at 85% 72%,rgba(120,62,30,.26),transparent 70%),
+  linear-gradient(180deg,#22160f 0%,#2c1c13 45%,#3a2619 100%)}
+
+/* en-tête */
+header.on{background:rgba(34,22,15,.88)}
+.top nav a{color:#f1e6da}
+.acct{background:rgba(255,255,255,.06)}
+.acct .av,.ac-head .av{background:var(--cara);color:var(--cara-tx)}
+
+/* accueil */
+.hero .shade{background:linear-gradient(180deg,rgba(34,22,15,.55) 0%,rgba(34,22,15,.12) 35%,rgba(34,22,15,.75) 75%,#22160f 100%),radial-gradient(70% 60% at 50% 45%,transparent 40%,rgba(20,12,8,.7))}
+.hero p{color:#f1e6da}
+.door::after{background:linear-gradient(180deg,transparent 45%,rgba(20,12,8,.88))}
+
+/* boutons : le caramel partout, WhatsApp compris (avec son logo) */
+.btn.gold,.btn.wa,.choose,.back-admin{background:var(--cara);color:var(--cara-tx);box-shadow:0 10px 28px rgba(184,120,63,.28)}
+.btn.wa svg,.choose svg{width:19px;height:19px;flex:none}
+.choose:hover,.btn.wa:hover{filter:brightness(1.06)}
+.fab{background:var(--cara);color:var(--cara-tx);animation:pulseCara 2.6s infinite}
+@keyframes pulseCara{0%{box-shadow:0 0 0 0 rgba(217,160,102,.55)}70%{box-shadow:0 0 0 16px rgba(217,160,102,0)}100%{box-shadow:0 0 0 0 rgba(217,160,102,0)}}
+
+/* filtres de la collection */
+.bar{background:rgba(34,22,15,.86);border-color:rgba(217,160,102,.18)}
+.bar button[aria-pressed=true]{background:var(--cara);color:var(--cara-tx);border-color:transparent}
+select option{background:#2a1b12}
+
+/* fiches montres : sur fond blanc (les photos sont sur fond blanc) */
+.card{background:#fff;border:1px solid rgba(255,255,255,.9);color:#22160f;backdrop-filter:none}
+.card:hover{border-color:var(--gold);box-shadow:0 24px 50px rgba(0,0,0,.45)}
+.pic,.pic.f{background:#fff}
+.info small{color:var(--brun)}
+.info h3{color:#22160f}
+.info p{color:#6e5a4b}
+.price{color:var(--brun)}
+.badge{background:#22160f;border-color:#22160f;color:var(--gold2)}
+
+/* formulaires et comptes */
+.auth{background:linear-gradient(160deg,rgba(255,255,255,.09),rgba(255,255,255,.035))}
+.f label{color:#f1e6da}
+.f input,.f select{background:rgba(20,12,8,.55);border-color:rgba(255,255,255,.18)}
+.prod,.li{background:rgba(20,12,8,.45)}
+.prod .ph{background:#3a2619}
+.prod img{background:#fff}
+.why{color:#e6d8ca}
+
+/* téléphone : barre du bas */
+@media(max-width:760px){
+  .tabbar{background:rgba(28,18,13,.96)}
+  .tabbar a{color:#e6d8ca}
+  .tabbar a.wa{color:var(--gold2)}
+  .bar{background:rgba(34,22,15,.94)}
+}
+
+/* « Mes commandes » : cartes blanches, comme les fiches montres */
+.suivi{background:#fff;border-color:#fff;color:#22160f;backdrop-filter:none}
+.sv-ph{background:#fff;border-color:#ecd9c4}
+.sv-id small{color:#8a7563}
+.sv-id b{color:#22160f}
+.sv-px{color:var(--brun)}
+.sv-now{background:#fbf3ea;border-color:#ecd9c4}
+.sv-now span{color:#8a7563}
+.sv-now b{color:var(--brun)}
+.sv-steps li{color:#a3907e}
+.sv-steps li::before{background:rgba(34,22,15,.13)}
+.sv-steps li.fait::before{background:var(--gold)}
+.sv-steps li.actuelle::before{background:linear-gradient(var(--gold),rgba(34,22,15,.13))}
+.sv-steps i{background:#fff;border-color:rgba(34,22,15,.28)}
+.sv-steps li.fait i{background:var(--gold);border-color:var(--gold)}
+.sv-steps li.actuelle i{background:#fff;border-color:#b8783f;box-shadow:0 0 0 5px rgba(217,160,102,.25)}
+.sv-steps li.fait b{color:#22160f}
+.sv-steps li.actuelle div{background:#fbf1e6;border-color:#ecd0b2}
+.sv-steps li.actuelle b{color:var(--brun)}
+.sv-steps small{color:#8a7563}
+.s-terminee .sv-now{background:#eef8f1;border-color:#cfe9d8}
+.s-terminee .sv-now b{color:#23794a}
+.s-attente .sv-now{background:#fff6e6;border-color:#f3dfb4}
+.s-attente .sv-now b{color:#9a6a12}
+.s-annulee .sv-now{background:#fdf0ef;border-color:#f4cfcc}
+.s-annulee .sv-now b{color:#c23136}
+.s-annulee .sv-steps li.fait i,.s-annulee .sv-steps li.fait::before{background:#b9aea4;border-color:#b9aea4}
+.mc-vide{color:#e6d8ca}

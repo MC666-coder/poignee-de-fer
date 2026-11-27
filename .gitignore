@@ -1,0 +1,23 @@
+# ---- Secrets : jamais sur Git ----
+inc/secrets.php
+.env
+*.pem
+*.key
+
+# ---- Données (base SQLite, sauvegardes, journaux) ----
+data/*
+!data/.htaccess
+*.sqlite
+*.sqlite3
+*.sql
+*.log
+*.bak
+*.old
+
+# ---- Fichiers système / éditeurs ----
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+node_modules/

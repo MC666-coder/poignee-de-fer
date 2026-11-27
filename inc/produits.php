@@ -1,0 +1,62 @@
+<?php
+// Le catalogue se gère maintenant depuis l'espace admin (admin/ > Catalogue).
+// Cette liste ne sert qu'une fois : elle remplit le catalogue à la première visite.
+const PRODUITS_DEPART = [
+  ['id'=>'PF-01','nom'=>'Hilfiger Chrono Bleu','cat'=>'homme','prix'=>65000,'desc'=>'Cadran bleu nuit, boîtier or rose, bracelet cuir marron.','img'=>'img/hilfiger.jpg','badge'=>'Vu dans la pub'],
+  ['id'=>'PF-02','nom'=>'Festina Quartz Acier','cat'=>'femme','prix'=>48000,'desc'=>'Cadran nacré, chiffres or rose, bracelet acier.','img'=>'img/festina.jpg','badge'=>'Vu dans la pub'],
+  ['id'=>'PF-03','nom'=>'Héritage Or','cat'=>'homme','prix'=>45000,'desc'=>'Boîtier doré, cadran noir, cuir marron.','caseC'=>'#c9a24a','dial'=>'#141414','strap'=>'#6b3f22','hand'=>'#e8cf8a'],
+  ['id'=>'PF-04','nom'=>'Chrono Noir','cat'=>'homme','prix'=>52000,'desc'=>'Tout noir, style chronographe, silicone.','caseC'=>'#2f2f33','dial'=>'#0b0b0b','strap'=>'#1a1a1a','hand'=>'#d6a27c','chrono'=>true],
+  ['id'=>'PF-05','nom'=>'Rose Élégance','cat'=>'femme','prix'=>35000,'desc'=>'Or rose, cadran blanc, maille milanaise.','caseC'=>'#d9a08a','dial'=>'#fbf7f2','strap'=>'#d4a18d','hand'=>'#8a5a48','small'=>true,'links'=>true,'badge'=>'Nouveau'],
+  ['id'=>'PF-06','nom'=>'Carré Doré','cat'=>'femme','prix'=>42000,'desc'=>'Boîtier carré doré, cadran champagne, cuir noir.','caseC'=>'#c9a24a','dial'=>'#efe0b8','strap'=>'#1c1a18','hand'=>'#5a4318','small'=>true,'square'=>true],
+  ['id'=>'PF-07','nom'=>'Coffret Him & Her','cat'=>'duo','prix'=>105000,'desc'=>'Hilfiger Chrono Bleu + Festina Quartz, en coffret cadeau.','duo'=>true,'badge'=>'Idée cadeau'],
+];
+
+const CATEGORIES = ['homme' => 'Pour lui', 'femme' => 'Pour elle', 'duo' => 'Coffret lui & elle'];
+
+// Style par défaut des montres sans photo, selon la catégorie
+const STYLE_DEFAUT = [
+  'homme' => ['caseC'=>'#c98f6a','dial'=>'#1d3a6b','strap'=>'#5a3520','hand'=>'#f0c9a4'],
+  'femme' => ['caseC'=>'#d2d4d8','dial'=>'#f5f2ec','strap'=>'#c9ccd1','hand'=>'#c98f6a','small'=>true,'links'=>true],
+  'duo'   => ['duo'=>true],
+];
+
+// Une ligne de la base -> le format utilisé par la page (identique à l'ancien tableau)
+function produit_vers_page(array $r): array {
+    $style = $r['style'] ? (json_decode($r['style'], true) ?: []) : [];
+    if (!$r['img'] && !$style) $style = STYLE_DEFAUT[$r['cat']] ?? STYLE_DEFAUT['homme'];
+    return array_merge($style, [
+        'id' => $r['ref'], 'nom' => $r['nom'], 'cat' => $r['cat'], 'prix' => (int)$r['prix'],
+        'desc' => (string)$r['description'], 'img' => $r['img'] ?: null, 'badge' => $r['badge'] ?: null,
+    ]);
+}
+
+function produits_actifs(): array {
+    $rows = db()->query('SELECT * FROM produits WHERE actif = 1 ORDER BY cree_le DESC, id DESC')->fetchAll();
+    return array_map('produit_vers_page', $rows);
+}
+
+function produit(string $ref): ?array {
+    $st = db()->prepare('SELECT * FROM produits WHERE ref = ? AND actif = 1');
+    $st->execute([$ref]);
+    $r = $st->fetch();
+    return $r ? produit_vers_page($r) : null;
+}
+
+// Liste complète pour l'admin (montres en ligne et retirées) + empreinte pour la mise à jour en direct
+function catalogue_admin(): array {
+    $rows = db()->query('SELECT * FROM produits ORDER BY actif DESC, cree_le DESC, id DESC')->fetchAll();
+    $list = [];
+    foreach ($rows as $r) {
+        $p = produit_vers_page($r);
+        $p['actif'] = (int)$r['actif'];
+        $p['cat_label'] = CATEGORIES[$r['cat']] ?? $r['cat'];
+        $list[] = $p;
+    }
+    return ['produits' => $list, 'v' => md5(json_encode($list))];
+}
+
+// Montres en ligne pour le site + empreinte (la collection se met à jour toute seule)
+function catalogue_public(): array {
+    $list = produits_actifs();
+    return ['produits' => $list, 'v' => md5(json_encode($list))];
+}

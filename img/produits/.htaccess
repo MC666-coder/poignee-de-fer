@@ -1,0 +1,10 @@
+# Dossier des photos envoyées depuis l'admin : seules les images peuvent être lues, aucun script ne peut s'exécuter
+<FilesMatch "\.(?!(jpe?g|png|webp)$)[^.]+$">
+    Require all denied
+</FilesMatch>
+<IfModule mod_php.c>
+    php_flag engine off
+</IfModule>
+<IfModule mod_php7.c>
+    php_flag engine off
+</IfModule>

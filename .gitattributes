@@ -1,0 +1,5 @@
+# Fins de ligne Unix (comme sur le serveur en ligne)
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.mp4 binary

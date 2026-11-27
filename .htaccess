@@ -1,0 +1,30 @@
+# ============================================================
+#  POIGNÉE DE FER — protections du serveur (Apache / WAMP)
+# ============================================================
+
+# Pas de liste des fichiers quand un dossier n'a pas de page d'accueil
+Options -Indexes
+ServerSignature Off
+
+# Fichiers qui ne doivent jamais être lisibles depuis Internet
+<FilesMatch "(^\.|^_|LISEZMOI\.txt$|\.(md|sqlite|sqlite3|db|sql|log|bak|old|orig|swp|ini|dist|lock)$)">
+    Require all denied
+</FilesMatch>
+
+# Taille maximale d'un envoi (photos du catalogue) : 10 Mo
+LimitRequestBody 10485760
+
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "DENY"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
+
+# Application installable (espace admin)
+AddType application/manifest+json .webmanifest
+<IfModule mod_headers.c>
+    <Files "sw.js">
+        Header set Cache-Control "no-cache"
+    </Files>
+</IfModule>

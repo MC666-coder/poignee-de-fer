@@ -1,0 +1,95 @@
+POIGNÉE DE FER — site + comptes clients + espace admin
+=======================================================
+
+LANCER LE SITE
+1. Démarrez WAMP (icône verte).
+2. Site :         http://localhost/Site_Poignee_de_fer/
+   Espace admin : http://localhost/Site_Poignee_de_fer/admin/
+   La base MySQL « poignee_de_fer » et ses tables sont créées toutes seules à la première visite.
+
+PREMIÈRE CONNEXION ADMIN
+- Identifiant « demo », mot de passe « demo ».
+- La page « Configuration » s'ouvre : créez VOS identifiants (avec votre e-mail),
+  puis ceux de votre associé (avec son e-mail). Ensuite la page disparaît et « demo » n'existe plus.
+- Mot de passe oublié : lien « Mot de passe oublié ? » sur la connexion admin -> lien par e-mail.
+
+SUIVI DES COMMANDES (admin > Tableau de bord, tout se met à jour en direct)
+1. Le client clique sur « Choisir » : WhatsApp s'ouvre avec un N° de commande (ex. CMD-1042).
+   Tant que vous n'avez pas validé ce numéro, la commande n'apparaît pas dans le tableau.
+2. Le message arrive sur votre WhatsApp Business : tapez le N° dans « Une commande est arrivée
+   sur WhatsApp ? » puis Valider -> colonne « Commandes reçues ».
+   (Pas de numéro dans le message ? « Voir les demandes récentes » permet de la retrouver.)
+3. Vous expédiez : bouton « Mettre en expédition » -> colonne « En cours d'expédition ».
+4. Livrée : bouton « Marquer terminée » -> colonne « Terminées » (compte dans « Encaissé ce mois »).
+5. Le client se désiste : bouton « Annuler » (on clique deux fois pour confirmer).
+   Une erreur ? « Revenir », « Rouvrir » ou « Restaurer » remettent la commande à l'étape d'avant.
+- Chaque carte indique qui a fait la dernière action (vous ou votre associé) et à quelle heure.
+- Le client voit l'avancement de sa commande dans « Mon compte », lui aussi en direct.
+
+FIL D'ACTIVITÉ (à droite du tableau de bord et du catalogue)
+- Tout ce que vous faites est enregistré : validation, expédition, terminée, annulation, restauration,
+  retour en arrière, montre ajoutée / modifiée (avec l'avant -> après) / retirée / remise / supprimée,
+  export des clients, changement de mot de passe (les connexions n'y sont pas : un e-mail est envoyé à la place).
+- Périodes : 24 h (ce soir, cet après-midi, ce matin…), Semaine (n° + dates + année),
+  Mois (nom + année), Année. Groupes repliables avec le nombre d'actions et un mini bilan.
+- Filtres Tout / Commandes / Catalogue, en direct.
+- Cliquer sur une ligne montre la commande ou la montre concernée.
+- Sur un petit écran : bouton « Activité » (pastille rouge = nouveautés de votre associé).
+- L'historique ne peut pas être effacé, même par un admin.
+
+CATALOGUE (admin > Catalogue)
+- Ajouter une montre : nom, prix, catégorie (pour lui / pour elle / coffret), photo, description, étiquette.
+  L'aperçu à droite montre la carte telle qu'elle apparaîtra dans la collection.
+- Modifier, retirer du catalogue (elle disparaît du site), remettre en ligne, ou supprimer.
+- Les photos sont enregistrées dans img/produits/.
+
+À RÉGLER
+- Secrets (mots de passe, jeton WhatsApp, base de données, SITE_URL, MISE_EN_LIGNE) : dans inc/secrets.php,
+  jamais mis sur Git. Modèle vide : inc/secrets.exemple.php (à copier en inc/secrets.php).
+- Le reste se règle dans inc/config.php :
+- WHATSAPP : numéro WhatsApp Business des ventes (07 59 17 20 66). WHATSAPP_2 : 2e numéro, plus tard.
+- SITE_URL : l'adresse du site une fois en ligne (les liens SMS / e-mail pointent dessus).
+- SMS clients (gratuit, textbee.dev) : SMS_MODE = 'textbee' + TEXTBEE_API_KEY + TEXTBEE_DEVICE_ID.
+  En 'test', le lien s'affiche à l'écran au lieu de partir par SMS.
+- E-mails admins (gratuit, Gmail) : MAIL_MODE = 'gmail' + GMAIL_MOT_DE_PASSE_APPLI
+  (mot de passe d'application Google). En 'test', le lien s'affiche à l'écran.
+
+PAGES DU SITE
+- index.php, inscription.php, connexion.php, compte.php, commander.php
+- mot-de-passe-oublie.php / reinitialiser.php : mot de passe client oublié -> lien par SMS
+
+SÉCURITÉ (déjà en place)
+- Mots de passe chiffrés (bcrypt), jamais stockés en clair. Mots de passe trop faciles refusés
+  (clients : 8 caractères min., admins : 10, lettres + chiffres).
+- Anti force brute enregistré en base : 5 essais ratés -> blocage 15 min (même en effaçant les cookies).
+- Admin : déconnexion automatique après 30 min sans activité, journal des connexions dans le tableau de bord,
+  changer un mot de passe coupe toutes les autres sessions ouvertes.
+- Protection contre l'injection SQL (requêtes préparées), le XSS (tout est échappé + politique CSP),
+  les faux formulaires (jetons CSRF), l'affichage du site dans un cadre piégé, les robots d'inscription.
+- Photos envoyées : vérifiées, redessinées (tout code caché est supprimé) et le dossier img/produits
+  ne peut exécuter aucun script.
+- Fichiers sensibles (inc/, data/, LISEZMOI.txt...) inaccessibles depuis Internet (.htaccess).
+- Une fois en ligne : HTTPS imposé automatiquement et erreurs masquées aux visiteurs.
+
+AVANT DE METTRE EN LIGNE
+- Prenez un hébergeur avec certificat HTTPS (gratuit chez la plupart, via Let's Encrypt).
+- Mettez un vrai mot de passe MySQL (DB_PASS) : sur WAMP, root n'en a pas, en ligne il en faut un.
+- Si le site affiche « Erreur 500 » chez un hébergeur, supprimez la ligne « Options -Indexes » du fichier .htaccess.
+
+==================================================================
+ APPLICATION PF ADMIN (téléphone) + NOTIFICATIONS
+==================================================================
+- Page « Application » dans l'espace admin : installer l'appli et activer
+  les notifications sur chaque téléphone (chacun le sien).
+- Android (Chrome) : bouton « Installer PF Admin » ou menu ⋮ > Installer.
+- iPhone : Safari > Partager > « Sur l'écran d'accueil », puis ouvrir PF Admin
+  depuis l'icône et activer les notifications (iOS 16.4 ou plus récent).
+- IMPORTANT : les notifications ne marchent que quand le site est EN LIGNE
+  en HTTPS. Avec WAMP en local, l'appli s'installe mais ne reçoit rien.
+- Règles : jamais ses propres actions ; actions groupées si elles arrivent
+  vite ; aucun nom/numéro de client sur l'écran verrouillé ; réglages par
+  type (Commandes / Catalogue) ; Sécurité toujours active ; 23 h – 7 h :
+  notifications silencieuses (sauf sécurité).
+- Toucher une notification ouvre le tableau de bord sur l'élément concerné,
+  allumé en doré pendant 6 secondes.
+- Extension PHP nécessaire : openssl et curl (activées par défaut dans WAMP).

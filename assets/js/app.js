@@ -1,0 +1,166 @@
+{
+// ---------- en-tête qui se remplit au défilement (accueil) ----------
+const hdr = document.getElementById("hdr");
+if (document.body.classList.contains("home")) {
+  const onScroll = () => hdr.classList.toggle("on", scrollY > 40);
+  addEventListener("scroll", onScroll, {passive: true}); onScroll();
+}
+
+// ---------- bouton « Retour » des visiteurs : en haut de la page, revient à la page précédente du site ----------
+const retour = document.querySelector("[data-retour]");
+if (retour) {
+  const main = document.querySelector("main");
+  (main?.firstElementChild || main)?.prepend(retour);     // aligné avec le contenu de la page
+  retour.addEventListener("click", ev => {
+    let dejaSurLeSite = false;
+    try { dejaSurLeSite = !!document.referrer && new URL(document.referrer).origin === location.origin; } catch (e) {}
+    if (dejaSurLeSite && history.length > 1) { ev.preventDefault(); history.back(); }   // sinon : accueil
+  });
+}
+
+// ---------- petites actions (remplacent le JavaScript dans le HTML, interdit par la sécurité) ----------
+document.querySelectorAll("select.auto-submit").forEach(s => s.addEventListener("change", () => s.form.submit()));
+document.querySelectorAll("[data-confirm]").forEach(b => b.addEventListener("click", ev => {
+  if (b.dataset.ok === "1") return;
+  ev.preventDefault(); b.dataset.ok = "1"; b.textContent = b.dataset.confirm;
+}));
+
+// ---------- étiquettes des tableaux sur mobile ----------
+document.querySelectorAll("table.stack").forEach(t => {
+  const heads = [...t.querySelectorAll("thead th")].map(th => th.textContent);
+  t.querySelectorAll("tbody tr").forEach(tr => [...tr.children].forEach((td, i) => td.dataset.l = heads[i] || ""));
+});
+
+// ---------- cartes montres (aussi utilisées par l'aperçu de l'admin) ----------
+  const fcfa = n => n.toLocaleString("fr-FR").replace(/ | /g, " ") + " FCFA";
+  const waIcon = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>`;
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+  function watch(p) {
+    const r = p.small ? 50 : 60, dr = r - 9, id = p.id, sw = p.small ? 44 : 56;
+    let marks = "";
+    for (let i = 0; i < 12; i++) {
+      const a = i * Math.PI / 6, l = i % 3 ? 5 : 10;
+      marks += `<line x1="${100+Math.sin(a)*(dr-2)}" y1="${120-Math.cos(a)*(dr-2)}" x2="${100+Math.sin(a)*(dr-2-l)}" y2="${120-Math.cos(a)*(dr-2-l)}" stroke="${p.hand}" stroke-width="${i%3?1.4:2.6}" stroke-linecap="round"/>`;
+    }
+    const links = p.links ? Array.from({length: 9}, (_, i) => `<rect x="${100-sw/2}" y="${i<4?i*14+2:184+(i-4)*14}" width="${sw}" height="11" rx="2" fill="rgba(255,255,255,.22)"/>`).join("") : "";
+    const chrono = p.chrono ? [[-22,0],[22,0],[0,24]].map(([x,y]) => `<circle cx="${100+x}" cy="${120+y}" r="10" fill="none" stroke="${p.hand}" stroke-width="1" opacity=".6"/>`).join("") : "";
+    const body = p.square
+      ? `<rect x="${100-r}" y="${120-r}" width="${r*2}" height="${r*2}" rx="16" fill="url(#c${id})"/><rect x="${100-dr}" y="${120-dr}" width="${dr*2}" height="${dr*2}" rx="10" fill="${p.dial}"/>`
+      : `<circle cx="100" cy="120" r="${r}" fill="url(#c${id})"/><circle cx="100" cy="120" r="${dr}" fill="${p.dial}"/><circle cx="100" cy="120" r="${dr}" fill="url(#g${id})"/>`;
+    return `<svg viewBox="0 0 200 240" role="img" aria-label="${esc(p.nom)}"><defs>
+    <linearGradient id="c${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".6"/><stop offset=".35" stop-color="${p.caseC}"/><stop offset="1" stop-color="#000" stop-opacity=".4"/></linearGradient>
+    <linearGradient id="s${id}" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".3"/><stop offset=".5" stop-color="#fff" stop-opacity=".12"/><stop offset="1" stop-color="#000" stop-opacity=".3"/></linearGradient>
+    <radialGradient id="g${id}" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".2"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>
+    <rect x="${100-sw/2}" y="0" width="${sw}" height="240" rx="10" fill="${p.strap}"/><rect x="${100-sw/2}" y="0" width="${sw}" height="240" rx="10" fill="url(#s${id})"/>${links}
+    <rect x="${100+r-4}" y="112" width="12" height="16" rx="3" fill="${p.caseC}"/>${body}${marks}${chrono}
+    <text x="100" y="${120-dr*.42}" text-anchor="middle" font-family="Cinzel,serif" font-size="${p.small?9:11}" fill="${p.hand}">PF</text>
+    <line x1="100" y1="120" x2="${100+dr*.42}" y2="${120-dr*.28}" stroke="${p.hand}" stroke-width="3.4" stroke-linecap="round"/>
+    <line x1="100" y1="120" x2="${100-dr*.25}" y2="${120-dr*.72}" stroke="${p.hand}" stroke-width="2.4" stroke-linecap="round"/>
+    <line x1="100" y1="${120+dr*.18}" x2="100" y2="${120-dr*.85}" stroke="#e05a4a" stroke-width="1"/><circle cx="100" cy="120" r="3.2" fill="${p.hand}"/></svg>`;
+  }
+  const src = u => /^(data:|blob:|https?:|\/)/.test(u) ? u : (window.PF_BASE || "") + u;
+  const pic = p => p.img ? `<img src="${esc(src(p.img))}" alt="${esc(p.nom)}" loading="lazy">`
+    : p.duo ? `<div class="two"><img src="${src("img/hilfiger.jpg")}" alt="Montre homme"><img src="${src("img/festina.jpg")}" alt="Montre femme"></div>`
+    : watch(p);
+  const label = c => c === "homme" ? "Pour lui" : c === "femme" ? "Pour elle" : "Pour lui & elle";
+
+  const carte = (p, i = 0) => `
+      <article class="card" style="transition-delay:${i*60}ms">
+        <div class="pic${p.cat==="femme"?" f":""}">${p.badge?`<span class="badge">${esc(p.badge)}</span>`:""}${pic(p)}</div>
+        <div class="info">
+          <small>${label(p.cat)}</small>
+          <h3>${esc(p.nom)}</h3>
+          <p>${esc(p.desc)}</p>
+          <div class="row"><span class="price">${fcfa(p.prix)}</span>
+            <a class="choose" href="commander.php?ref=${encodeURIComponent(p.id)}">${waIcon}Choisir</a></div>
+        </div>
+      </article>`;
+  window.PF = {carte, watch, pic};
+
+// ---------- catalogue ----------
+const grid = document.getElementById("grid");
+if (grid && window.PRODUITS) {
+  let P = window.PRODUITS, PV = window.PRODUITS_V;
+  let filtre = "tous", tri = "";
+  const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), {threshold: .12});
+
+  function render() {
+    let list = P.filter(p => filtre === "tous" || p.cat === filtre);
+    if (tri) list = [...list].sort((a, b) => tri === "asc" ? a.prix - b.prix : b.prix - a.prix);
+    grid.innerHTML = list.length ? list.map((p, i) => carte(p, i)).join("") : `<div class="empty">Aucune montre ici pour le moment.</div>`;
+    grid.querySelectorAll(".card").forEach(c => io.observe(c));
+  }
+  function setFilter(f) {
+    filtre = f;
+    document.querySelectorAll(".bar button").forEach(b => b.setAttribute("aria-pressed", b.dataset.f === f));
+    render();
+  }
+  document.querySelectorAll(".bar button").forEach(b => b.addEventListener("click", () => setFilter(b.dataset.f)));
+  document.querySelectorAll("[data-go]").forEach(a => a.addEventListener("click", () => setFilter(a.dataset.go)));
+  const sort = document.getElementById("sort");
+  if (sort) sort.addEventListener("change", e => { tri = e.target.value; render(); });
+  render();
+  // Collection en direct : une montre ajoutée ou retirée dans l'admin apparaît / disparaît toute seule
+  setInterval(async () => {
+    if (document.hidden) return;
+    try {
+      const r = await (await fetch("api.php?action=produits", {credentials: "same-origin"})).json();
+      if (r.v && r.v !== PV) { P = r.produits; PV = r.v; render(); grid.querySelectorAll(".card").forEach(c => c.classList.add("in")); }
+    } catch (e) {}
+  }, 15000);
+}
+
+// ---------- « Mes commandes » : le suivi se met à jour tout seul (toutes les 25 s) ----------
+const suivi = document.getElementById("suivi");
+if (suivi) {
+  let SV = suivi.dataset.v;
+  const maj = async () => {
+    if (document.hidden) return;
+    try {
+      const r = await (await fetch("api.php?action=mes_commandes", {credentials: "same-origin", cache: "no-store"})).json();
+      if (!r.v || r.v === SV) return;
+      SV = r.v;
+      // on ne redessine que les cartes qui ont changé
+      const avant = {};
+      suivi.querySelectorAll(".suivi").forEach(el => avant[el.dataset.n] = el);
+      const frag = document.createDocumentFragment();
+      for (const o of r.commandes) {
+        const t = document.createElement("template");
+        t.innerHTML = o.html.trim();
+        const neuf = t.content.firstElementChild, vieux = avant[o.numero];
+        if (vieux && vieux.dataset.h === neuf.dataset.h) frag.appendChild(vieux);
+        else { if (vieux) neuf.classList.add("maj"); frag.appendChild(neuf); }
+      }
+      suivi.replaceChildren(frag);
+      document.getElementById("suivi-vide").hidden = r.commandes.length > 0;
+    } catch (e) {}
+  };
+  setInterval(maj, 25000);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) maj(); });
+}
+
+// ---------- poussière d'étoiles ----------
+const cv = document.getElementById("dust");
+if (cv) {
+  const ctx = cv.getContext("2d");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let W = 0, H = 0, dots = [], lastW = innerWidth;
+  const size = () => {
+    const d = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+    cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0);
+    dots = Array.from({length: Math.round(W * H / 14000)}, () => ({x: Math.random()*W, y: Math.random()*H, r: Math.random()*1.4+.3, v: Math.random()*.25+.05, t: Math.random()*6.28}));
+  };
+  const frame = () => {
+    ctx.clearRect(0, 0, W, H);
+    for (const p of dots) {
+      if (!still) { p.y -= p.v; p.t += .02; if (p.y < -4) { p.y = H + 4; p.x = Math.random() * W; } }
+      ctx.globalAlpha = .35 + .35 * Math.sin(p.t); ctx.fillStyle = p.r > 1.2 ? "#f0c9a4" : "#ffffff";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+    }
+    if (!still) requestAnimationFrame(frame);
+  };
+  addEventListener("resize", () => { if (Math.abs(innerWidth - lastW) > 40) { lastW = innerWidth; size(); if (still) frame(); } });
+  size(); frame();
+}
+}
