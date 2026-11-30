@@ -104,6 +104,9 @@ footer .contacts{display:flex;justify-content:center;gap:8px 22px;flex-wrap:wrap
 footer .contacts a{color:var(--gold2);text-decoration:none;padding:10px 0}
 footer .contacts a:hover{text-decoration:underline}
 footer .cz{color:var(--ivory);font-size:20px;letter-spacing:.14em;margin-bottom:6px}
+footer .signature{margin-top:18px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;line-height:1.7;color:var(--soft);letter-spacing:.02em}
+footer .signature b,footer .signature a{color:var(--gold2);font-weight:600;text-decoration:none}
+footer .signature a:hover{text-decoration:underline}
 .fab{position:fixed;right:18px;bottom:18px;z-index:30;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;background:var(--wa);color:#fff;box-shadow:0 10px 30px rgba(0,0,0,.4);animation:pulse 2.6s infinite}
 .fab svg{width:28px;height:28px}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(37,211,102,.5)}70%{box-shadow:0 0 0 16px rgba(37,211,102,0)}100%{box-shadow:0 0 0 0 rgba(37,211,102,0)}}

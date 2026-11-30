@@ -17,6 +17,11 @@ const WHATSAPP = '33759172066';
 const WHATSAPP_2 = '';
 
 const BOUTIQUE = 'Poignée de Fer';
+
+// Signature du créateur du site (bas de chaque page + balise « author »).
+// CREATEUR_CONTACT : lien pour vous joindre (ex. 'mailto:contact@domaine.com' ou un lien LinkedIn). Vide = nom seul.
+const CREATEUR = 'Claude Marvine MBOUROU';
+const CREATEUR_CONTACT = '';
 const EMAIL_BOUTIQUE = 'poigneedefer241@gmail.com';
 
 // Base de données MySQL de WAMP (réglages par défaut de WAMP).

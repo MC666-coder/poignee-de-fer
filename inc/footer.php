@@ -7,6 +7,12 @@
       <a href="https://wa.me/<?= e($n) ?>" target="_blank" rel="noopener">WhatsApp <?= e(tel_lisible($n)) ?></a>
     <?php endforeach; ?>
   </div>
+  <div class="signature">
+    © <?= date('Y') ?> <?= e(BOUTIQUE) ?> · Tous droits réservés<br>
+    Site conçu et réalisé par
+    <?php if (CREATEUR_CONTACT): ?><a href="<?= e(CREATEUR_CONTACT) ?>" target="_blank" rel="noopener author"><?= e(CREATEUR) ?></a>
+    <?php else: ?><b><?= e(CREATEUR) ?></b><?php endif; ?>
+  </div>
 </footer>
 
 <?php $page = basename($_SERVER['SCRIPT_NAME']); $cl = client(); ?>
