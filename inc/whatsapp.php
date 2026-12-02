@@ -5,14 +5,17 @@
 //  Sans réglages, ou si l'envoi échoue, l'admin affiche un bouton « Prévenir le client sur WhatsApp ».
 // ============================================================
 
+// Les suivis partent d'un numéro réservé à l'API (personne n'y lit les réponses) : chaque message renvoie
+// donc vers le numéro de la boutique. Si WHATSAPP change dans config.php, changez-le ici aussi
+// puis recréez les modèles chez Meta (un modèle validé ne se modifie pas).
 // Le texte de chaque étape : c'est à la fois le modèle envoyé à Meta (avec {{1}} = n° de commande,
 // {{2}} = montre, {{3}} = prix) et le message prérempli du bouton manuel « Prévenir le client ».
 const WA_TEXTES = [
-    'recue'      => "Bonjour,\n\nNous avons bien reçu votre commande {{1}} : {{2}} ({{3}}).\n\nElle sera confirmée dès réception de votre paiement. Nous vous tiendrons informé(e) à chaque étape.\n\nL'équipe Poignée de Fer",
-    'payee'      => "Bonjour,\n\nNous avons bien reçu votre paiement : votre commande {{1}} est confirmée.\n\nArticle : {{2}} · {{3}}\n\nNous préparons maintenant votre montre avec le plus grand soin.\n\nL'équipe Poignée de Fer",
-    'traitement' => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) est en cours de préparation.\n\nNous vous préviendrons dès son expédition.\n\nL'équipe Poignée de Fer",
-    'expedition' => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) vient d'être expédiée.\n\nElle vous sera livrée très prochainement. Pour toute question, répondez simplement à ce message.\n\nL'équipe Poignée de Fer",
-    'terminee'   => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) a bien été livrée.\n\nMerci pour votre confiance. Nous espérons que votre montre vous apportera entière satisfaction.\n\nL'équipe Poignée de Fer",
+    'recue'      => "Bonjour,\n\nNous avons bien reçu votre commande {{1}} : {{2}} ({{3}}).\n\nElle sera confirmée dès réception de votre paiement. Nous vous tiendrons informé(e) à chaque étape.\n\nUne question ? Écrivez-nous sur WhatsApp au +241 05 35 95 83.\n\nL'équipe Poignée de Fer",
+    'payee'      => "Bonjour,\n\nNous avons bien reçu votre paiement : votre commande {{1}} est confirmée.\n\nArticle : {{2}} · {{3}}\n\nNous préparons maintenant votre montre avec le plus grand soin.\n\nUne question ? Écrivez-nous sur WhatsApp au +241 05 35 95 83.\n\nL'équipe Poignée de Fer",
+    'traitement' => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) est en cours de préparation.\n\nNous vous préviendrons dès son expédition.\n\nUne question ? Écrivez-nous sur WhatsApp au +241 05 35 95 83.\n\nL'équipe Poignée de Fer",
+    'expedition' => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) vient d'être expédiée.\n\nElle vous sera livrée très prochainement.\n\nUne question ? Écrivez-nous sur WhatsApp au +241 05 35 95 83.\n\nL'équipe Poignée de Fer",
+    'terminee'   => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) a bien été livrée.\n\nMerci pour votre confiance. Nous espérons que votre montre vous apportera entière satisfaction.\n\nUne question ? Écrivez-nous sur WhatsApp au +241 05 35 95 83.\n\nL'équipe Poignée de Fer",
 ];
 // Exemples demandés par Meta pour juger chaque modèle
 const WA_EXEMPLES = ['CMD-1042', 'Montre Festina Mademoiselle', '86 000 FCFA'];
