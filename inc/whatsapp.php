@@ -11,11 +11,11 @@
 // Le texte de chaque étape : c'est à la fois le modèle envoyé à Meta (avec {{1}} = n° de commande,
 // {{2}} = montre, {{3}} = prix) et le message prérempli du bouton manuel « Prévenir le client ».
 const WA_TEXTES = [
-    'recue'      => "Bonjour,\n\nNous avons bien reçu votre commande {{1}} : {{2}} ({{3}}).\n\nElle sera confirmée dès réception de votre paiement. Nous vous tiendrons informé(e) à chaque étape.\n\nUne question ? Écrivez-nous sur WhatsApp au +241 05 35 95 83.\n\nL'équipe Poignée de Fer",
-    'payee'      => "Bonjour,\n\nNous avons bien reçu votre paiement : votre commande {{1}} est confirmée.\n\nArticle : {{2}} · {{3}}\n\nNous préparons maintenant votre montre avec le plus grand soin.\n\nUne question ? Écrivez-nous sur WhatsApp au +241 05 35 95 83.\n\nL'équipe Poignée de Fer",
-    'traitement' => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) est en cours de préparation.\n\nNous vous préviendrons dès son expédition.\n\nUne question ? Écrivez-nous sur WhatsApp au +241 05 35 95 83.\n\nL'équipe Poignée de Fer",
-    'expedition' => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) vient d'être expédiée.\n\nElle vous sera livrée très prochainement.\n\nUne question ? Écrivez-nous sur WhatsApp au +241 05 35 95 83.\n\nL'équipe Poignée de Fer",
-    'terminee'   => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) a bien été livrée.\n\nMerci pour votre confiance. Nous espérons que votre montre vous apportera entière satisfaction.\n\nUne question ? Écrivez-nous sur WhatsApp au +241 05 35 95 83.\n\nL'équipe Poignée de Fer",
+    'recue'      => "Bonjour,\n\nNous avons bien reçu votre commande {{1}} : {{2}} ({{3}}).\n\nElle sera confirmée dès réception de votre paiement. Nous vous tiendrons informé(e) à chaque étape.\n\nUne question ? Écrivez-nous sur WhatsApp au +33 7 59 17 20 66.\n\nL'équipe Poignée de Fer",
+    'payee'      => "Bonjour,\n\nNous avons bien reçu votre paiement : votre commande {{1}} est confirmée.\n\nArticle : {{2}} · {{3}}\n\nNous préparons maintenant votre montre avec le plus grand soin.\n\nUne question ? Écrivez-nous sur WhatsApp au +33 7 59 17 20 66.\n\nL'équipe Poignée de Fer",
+    'traitement' => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) est en cours de préparation.\n\nNous vous préviendrons dès son expédition.\n\nUne question ? Écrivez-nous sur WhatsApp au +33 7 59 17 20 66.\n\nL'équipe Poignée de Fer",
+    'expedition' => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) vient d'être expédiée.\n\nElle vous sera livrée très prochainement.\n\nUne question ? Écrivez-nous sur WhatsApp au +33 7 59 17 20 66.\n\nL'équipe Poignée de Fer",
+    'terminee'   => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) a bien été livrée.\n\nMerci pour votre confiance. Nous espérons que votre montre vous apportera entière satisfaction.\n\nUne question ? Écrivez-nous sur WhatsApp au +33 7 59 17 20 66.\n\nL'équipe Poignée de Fer",
 ];
 // Exemples demandés par Meta pour juger chaque modèle
 const WA_EXEMPLES = ['CMD-1042', 'Montre Festina Mademoiselle', '86 000 FCFA'];

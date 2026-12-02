@@ -47,7 +47,7 @@ CATALOGUE (admin > Catalogue)
 - Secrets (mots de passe, jeton WhatsApp, base de données, SITE_URL, MISE_EN_LIGNE) : dans inc/secrets.php,
   jamais mis sur Git. Modèle vide : inc/secrets.exemple.php (à copier en inc/secrets.php).
 - Le reste se règle dans inc/config.php :
-- WHATSAPP : numéro WhatsApp Business des ventes (+241 05 35 95 83, Gabon). WHATSAPP_2 : 2e numéro, plus tard.
+- WHATSAPP : numéro WhatsApp Business de la boutique (+33 7 59 17 20 66) ; les messages automatiques partent du +241 05 35 95 83 (API Meta). WHATSAPP_2 : 2e numéro, plus tard.
 - SITE_URL : l'adresse du site une fois en ligne (les liens SMS / e-mail pointent dessus).
 - SMS clients (gratuit, textbee.dev) : SMS_MODE = 'textbee' + TEXTBEE_API_KEY + TEXTBEE_DEVICE_ID.
   En 'test', le lien s'affiche à l'écran au lieu de partir par SMS.

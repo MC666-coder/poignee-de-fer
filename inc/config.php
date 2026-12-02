@@ -10,8 +10,9 @@ $SECRETS = is_file(__DIR__ . '/secrets.php') ? (require __DIR__ . '/secrets.php'
 function secret_conf(array $s, string $k, $defaut) { return array_key_exists($k, $s) ? $s[$k] : $defaut; }
 
 // WhatsApp Business où se font les ventes : indicatif sans le +, sans espaces.
-// +241 05 35 95 83 (Gabon) = 24105359583
-const WHATSAPP = '24105359583';
+// Numéro de la boutique (discussions avec les clients) : +33 7 59 17 20 66 = 33759172066
+// Les messages automatiques partent d'un autre numéro, le +241 05 35 95 83, relié à l'API de Meta (voir plus bas).
+const WHATSAPP = '33759172066';
 
 // Deuxième numéro WhatsApp (à ajouter plus tard, même format). Vide = non affiché.
 const WHATSAPP_2 = '';
