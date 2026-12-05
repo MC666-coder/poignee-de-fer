@@ -58,9 +58,9 @@ $c = client();
   <div class="wrap">
     <div class="sec-t"><h2>Commander</h2><p>Trois étapes, c'est tout.</p></div>
     <div class="steps">
-      <div class="step"><div class="n">I</div><h3>Choisissez</h3><p>Trouvez la montre qui vous plaît et appuyez sur « Choisir ».</p></div>
-      <div class="step"><div class="n">II</div><h3>Envoyez</h3><p>WhatsApp s'ouvre avec votre commande déjà écrite. Il suffit d'envoyer.</p></div>
-      <div class="step"><div class="n">III</div><h3>Recevez</h3><p>On confirme avec vous le paiement et la livraison à Libreville.</p></div>
+      <div class="step"><div class="n">I</div><h3>Choisissez</h3><p>Trouvez la montre qui vous plaît, appuyez sur « Choisir » et indiquez votre numéro WhatsApp (ou connectez-vous à votre compte).</p></div>
+      <div class="step"><div class="n">II</div><h3>Envoyez</h3><p>WhatsApp s'ouvre avec votre commande et son numéro déjà écrits. Il suffit d'envoyer.</p></div>
+      <div class="step"><div class="n">III</div><h3>Suivez</h3><p>On confirme avec vous le paiement, puis vous recevez un message WhatsApp à chaque étape, jusqu'à la livraison à Libreville.</p></div>
     </div>
   </div>
 </section>
