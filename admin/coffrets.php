@@ -18,7 +18,7 @@ function flash_cf(string $type, string $txt): void { $_SESSION['flash_coffrets']
 $montres = db()->query('SELECT ref, nom, cat, prix, img FROM produits WHERE actif = 1 ORDER BY cat, prix')->fetchAll();
 $refs_ok = array_column($montres, 'ref');
 $err = [];
-$v = ['ref' => '', 'nom' => '', 'theme' => '', 'description' => '', 'remise' => 15, 'badge' => '', 'actif' => 1, 'montres' => []];
+$v = ['ref' => '', 'nom' => '', 'theme' => '', 'description' => '', 'remise' => 10, 'badge' => '', 'actif' => 1, 'montres' => []];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
