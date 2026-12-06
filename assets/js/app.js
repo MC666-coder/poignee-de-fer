@@ -65,30 +65,105 @@ document.querySelectorAll("table.stack").forEach(t => {
     : watch(p);
   const label = c => c === "homme" ? "Pour lui" : c === "femme" ? "Pour elle" : "Pour lui & elle";
 
-  const carte = (p, i = 0) => `
+  // « Fin dans 3 jours » / « Dernier jour » pour une promo datée
+  const finPromo = iso => {
+    if (!iso) return "";
+    const ms = new Date(iso) - Date.now();
+    if (ms <= 0) return "";
+    const j = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5);
+    return j >= 2 ? `Fin dans ${j} jours` : j === 1 ? "Fin demain" : h >= 1 ? `Fin dans ${h} h` : "Derniers instants";
+  };
+  const badges = p => (p.promo ? `<span class="badge promo">${esc(p.promo.libelle)}</span>` : "")
+    + (p.badge && p.badge !== p.promo?.libelle ? `<span class="badge${p.promo ? " second" : ""}">${esc(p.badge)}</span>` : "");
+  const prixHtml = (prix, avant) => `<span class="price">${fcfa(prix)}${avant && avant > prix ? `<s>${fcfa(avant)}</s>` : ""}</span>`;
+
+  // opts.panier : affiche le bouton « + Coffret » (collection publique uniquement)
+  const carte = (p, i = 0, opts = {}) => `
       <article class="card" style="transition-delay:${i*60}ms">
-        <div class="pic${p.cat==="femme"?" f":""}">${p.badge?`<span class="badge">${esc(p.badge)}</span>`:""}${pic(p)}</div>
+        <div class="pic${p.cat==="femme"?" f":""}">${badges(p)}${pic(p)}</div>
         <div class="info">
           <small>${label(p.cat)}</small>
           <h3>${esc(p.nom)}</h3>
           <p>${esc(p.desc)}</p>
-          <div class="row"><span class="price">${fcfa(p.prix)}</span>
+          ${p.promo && finPromo(p.promo.fin) ? `<em class="fin">${finPromo(p.promo.fin)}</em>` : ""}
+          <div class="row">${prixHtml(p.prix, p.prix_avant)}
             <a class="choose" href="commander.php?ref=${encodeURIComponent(p.id)}">${waIcon}Choisir</a></div>
+          ${opts.panier ? `<button type="button" class="addbox${opts.dedans ? " on" : ""}" data-add="${esc(p.id)}" aria-pressed="${opts.dedans ? "true" : "false"}">${opts.dedans ? "✓ Dans mon coffret" : "+ Ajouter à un coffret"}</button>` : ""}
         </div>
       </article>`;
-  window.PF = {carte, watch, pic};
+
+  const mosaique = montres => `<div class="mosa n${Math.max(1, Math.min(4, montres.length))}">${montres.slice(0, 4).map(m => m.img ? `<img src="${esc(src(m.img))}" alt="${esc(m.court)}" loading="lazy">` : `<span></span>`).join("")}</div>`;
+  const carteCoffret = (o, i = 0) => `
+      <article class="card coffret" style="transition-delay:${i*60}ms">
+        <div class="pic">${badges(o)}${mosaique(o.montres)}<span class="nb">${o.montres.length} montres</span></div>
+        <div class="info">
+          <small>Coffret · ${esc(o.theme_label)}</small>
+          <h3>${esc(o.nom)}</h3>
+          <ul class="lst">${o.montres.map(m => `<li>${esc(m.court)}</li>`).join("")}</ul>
+          ${o.desc ? `<p>${esc(o.desc)}</p>` : ""}
+          ${o.promo && finPromo(o.promo.fin) ? `<em class="fin">${finPromo(o.promo.fin)}</em>` : ""}
+          <span class="eco">Économie : ${fcfa(o.prix_separes - o.prix)}</span>
+          <div class="row">${prixHtml(o.prix, o.prix_separes)}
+            <a class="choose" href="commander.php?ref=${encodeURIComponent(o.id)}">${waIcon}Choisir</a></div>
+        </div>
+      </article>`;
+  window.PF = {carte, carteCoffret, watch, pic};
 
 // ---------- catalogue ----------
 const grid = document.getElementById("grid");
 if (grid && window.PRODUITS) {
-  let P = window.PRODUITS, PV = window.PRODUITS_V;
+  let P = window.PRODUITS, C = window.COFFRETS || [], REM = window.REMISE_SM ?? 10, PV = window.PRODUITS_V;
   let filtre = "tous", tri = "";
+  const MAXI = 6, MINI = 2;
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), {threshold: .12});
 
+  // ----- coffret sur mesure : les montres choisies par le client (gardées le temps de la visite) -----
+  let box = [];
+  try { box = JSON.parse(sessionStorage.getItem("pf_coffret") || "[]"); } catch (e) {}
+  const sauver = () => { try { sessionStorage.setItem("pf_coffret", JSON.stringify(box)); } catch (e) {} };
+  const tray = document.createElement("div");
+  tray.className = "tray"; tray.id = "tray"; tray.hidden = true; tray.setAttribute("aria-live", "polite");
+  document.body.appendChild(tray);
+  function majTray() {
+    box = box.filter(id => P.some(p => p.id === id));        // une montre retirée du catalogue sort du coffret
+    sauver();
+    if (!box.length) { tray.hidden = true; document.body.classList.remove("has-tray"); return; }
+    const m = box.map(id => P.find(p => p.id === id));
+    const separes = m.reduce((s, p) => s + (p.prix_avant || p.prix), 0);
+    const prix = Math.round(separes * (100 - REM) / 100 / 500) * 500;
+    tray.hidden = false; document.body.classList.add("has-tray");
+    tray.innerHTML = `<div class="tray-in">
+      <div class="tray-pics">${m.map(p => p.img ? `<img src="${esc(src(p.img))}" alt="${esc(p.nom)}">` : `<span></span>`).join("")}</div>
+      <div class="tray-txt">${box.length < MINI
+        ? `<b>Mon coffret : ${box.length} montre</b><span>Ajoutez-en au moins une autre pour profiter de -${REM} %</span>`
+        : `<b>Mon coffret : ${box.length} montres · ${fcfa(prix)}</b><span>au lieu de ${fcfa(separes)} séparément (-${REM} %)</span>`}</div>
+      <div class="tray-act"><button type="button" class="sbtn" data-vider>Vider</button>
+        ${box.length >= MINI ? `<a class="choose" href="commander.php?compose=${encodeURIComponent(box.join(","))}">${waIcon}Commander</a>` : ""}</div></div>`;
+  }
+  tray.addEventListener("click", e => { if (e.target.closest("[data-vider]")) { box = []; majTray(); render(); } });
+  grid.addEventListener("click", e => {
+    const b = e.target.closest("[data-add]");
+    if (!b) return;
+    const id = b.dataset.add;
+    if (box.includes(id)) box = box.filter(x => x !== id);
+    else if (box.length >= MAXI) { b.textContent = `${MAXI} montres maximum`; return; }
+    else box.push(id);
+    const on = box.includes(id);
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.textContent = on ? "✓ Dans mon coffret" : "+ Ajouter à un coffret";
+    majTray();
+  });
+
   function render() {
-    let list = P.filter(p => filtre === "tous" || p.cat === filtre);
-    if (tri) list = [...list].sort((a, b) => tri === "asc" ? a.prix - b.prix : b.prix - a.prix);
-    grid.innerHTML = list.length ? list.map((p, i) => carte(p, i)).join("") : `<div class="empty">Aucune montre ici pour le moment.</div>`;
+    const promos = P.some(p => p.promo) || C.some(o => o.promo);
+    const bp = document.querySelector('.bar [data-f="promos"]');
+    if (bp) bp.hidden = !promos;
+    if (filtre === "promos" && !promos) filtre = "tous";
+    let montres = filtre === "coffrets" ? [] : P.filter(p => filtre === "tous" || p.cat === filtre || (filtre === "promos" && p.promo));
+    let coffrets = filtre === "coffrets" || filtre === "tous" ? C : filtre === "promos" ? C.filter(o => o.promo) : [];
+    if (tri) { const s = (a, b) => tri === "asc" ? a.prix - b.prix : b.prix - a.prix; montres = [...montres].sort(s); coffrets = [...coffrets].sort(s); }
+    const aide = filtre === "coffrets" ? `<div class="sm-aide"><b>Composez votre propre coffret</b><span>Sur chaque montre, appuyez sur « + Ajouter à un coffret » : dès 2 montres, -${REM} % sur l'ensemble.</span></div>` : "";
+    const html = coffrets.map((o, i) => carteCoffret(o, i)).join("") + montres.map((p, i) => carte(p, i + coffrets.length, {panier: true, dedans: box.includes(p.id)})).join("");
+    grid.innerHTML = aide + (html || `<div class="empty">${filtre === "coffrets" ? "Pas encore de coffret préparé : composez le vôtre avec « + Ajouter à un coffret » sur les montres." : "Aucune montre ici pour le moment."}</div>`);
     grid.querySelectorAll(".card").forEach(c => io.observe(c));
   }
   function setFilter(f) {
@@ -100,13 +175,13 @@ if (grid && window.PRODUITS) {
   document.querySelectorAll("[data-go]").forEach(a => a.addEventListener("click", () => setFilter(a.dataset.go)));
   const sort = document.getElementById("sort");
   if (sort) sort.addEventListener("change", e => { tri = e.target.value; render(); });
-  render();
-  // Collection en direct : une montre ajoutée ou retirée dans l'admin apparaît / disparaît toute seule
+  render(); majTray();
+  // Collection en direct : une montre, un coffret ou une promo ajouté(e) ou retiré(e) dans l'admin apparaît / disparaît tout(e) seul(e)
   setInterval(async () => {
     if (document.hidden) return;
     try {
       const r = await (await fetch("api.php?action=produits", {credentials: "same-origin"})).json();
-      if (r.v && r.v !== PV) { P = r.produits; PV = r.v; render(); grid.querySelectorAll(".card").forEach(c => c.classList.add("in")); }
+      if (r.v && r.v !== PV) { P = r.produits; C = r.coffrets || []; REM = r.remise_sur_mesure ?? REM; PV = r.v; render(); majTray(); grid.querySelectorAll(".card").forEach(c => c.classList.add("in")); }
     } catch (e) {}
   }, 15000);
 }

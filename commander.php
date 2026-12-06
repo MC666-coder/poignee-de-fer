@@ -1,8 +1,10 @@
 <?php
 require __DIR__ . '/inc/auth.php';
 
-$p = produit($_GET['ref'] ?? '');
+// Une montre (ref=PF-…), un coffret (ref=CF-…) ou un coffret sur mesure (compose=PF-…,PF-…)
+$p = offre((string)($_GET['ref'] ?? ''), (string)($_GET['compose'] ?? ''));
 if (!$p) rediriger('index.php#collection');
+$cible = isset($p['compose']) ? 'compose=' . rawurlencode($p['compose']) : 'ref=' . rawurlencode($p['id']);
 
 $c = client();
 $invite = isset($_GET['invite']);
@@ -13,7 +15,7 @@ function creer_commande(array $p, ?array $c, string $tel, string $nom, string $q
     if (trop_de_tentatives('cmd-ip:' . ip(), 30, 3600)) return null;          // anti-spam : 30 par heure maximum
     noter_tentative('cmd-ip:' . ip());
     db()->prepare("INSERT INTO commandes (client_id, ref, produit, prix, etat, cree_le, maj_le, tel, nom_client, quartier_client) VALUES (?, ?, ?, ?, 'attente', ?, ?, ?, ?, ?)")
-        ->execute([$c['id'] ?? null, $p['id'], $p['nom'], $p['prix'], now(), now(), $tel, $nom ?: null, $quartier ?: null]);
+        ->execute([$c['id'] ?? null, $p['id'], libelle_commande($p), $p['prix'], now(), now(), $tel, $nom ?: null, $quartier ?: null]);
     $id = (int)db()->lastInsertId();
     $numero = numero_commande($id);
     db()->prepare('UPDATE commandes SET numero = ? WHERE id = ?')->execute([$numero, $id]);
@@ -21,7 +23,14 @@ function creer_commande(array $p, ?array $c, string $tel, string $nom, string $q
 }
 
 function message_commande(array $p, ?string $numero, string $nom, string $tel, string $quartier): string {
-    $msg = "Bonjour " . BOUTIQUE . " 👋\nJe souhaite commander :\n• {$p['nom']} (réf. {$p['id']})\n• Prix : " . fcfa($p['prix']) . "\n";
+    $msg = "Bonjour " . BOUTIQUE . " 👋\nJe souhaite commander :\n";
+    if (!empty($p['montres'])) {
+        $msg .= '• ' . ($p['type'] === 'sur_mesure' ? 'Coffret sur mesure' : "Coffret « {$p['nom']} » ({$p['theme_label']}, réf. {$p['id']})") . "\n";
+        foreach ($p['montres'] as $m) $msg .= "   – {$m['court']} (réf. {$m['id']})\n";
+        $msg .= '• Prix du coffret : ' . fcfa($p['prix']) . ' au lieu de ' . fcfa($p['prix_separes']) . "\n";
+    } else {
+        $msg .= "• {$p['nom']} (réf. {$p['id']})\n• Prix : " . fcfa($p['prix']) . (isset($p['prix_avant']) ? ' (promo, au lieu de ' . fcfa($p['prix_avant']) . ')' : '') . "\n";
+    }
     if ($numero) $msg .= "• N° de commande : $numero\n";
     return $msg . "\nNom : $nom\nWhatsApp : " . tel_lisible($tel) . "\nQuartier : " . ($quartier ?: 'à préciser');
 }
@@ -51,7 +60,7 @@ if ($invite && $_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$retour = 'commander.php?ref=' . rawurlencode($p['id']);
+$retour = 'commander.php?' . $cible;
 $titre = 'Commander ' . $p['nom'] . ' — Poignée de Fer';
 require __DIR__ . '/inc/header.php';
 ?>
@@ -65,13 +74,14 @@ require __DIR__ . '/inc/header.php';
       <p class="sub">Connectez-vous pour que votre commande parte déjà remplie.</p>
     <?php endif; ?>
     <div class="prod">
-      <?php if (!empty($p['img'])): ?><img src="<?= e($p['img']) ?>" alt=""><?php else: ?><div class="ph"></div><?php endif; ?>
-      <div><b><?= e($p['nom']) ?></b><span><?= fcfa($p['prix']) ?></span></div>
+      <?php if (!empty($p['montres'])): ?><div class="mosa n<?= min(4, count($p['montres'])) ?>"><?php foreach (array_slice($p['montres'], 0, 4) as $m): ?><?php if ($m['img']): ?><img src="<?= e($m['img']) ?>" alt=""><?php else: ?><span></span><?php endif; ?><?php endforeach; ?></div>
+      <?php elseif (!empty($p['img'])): ?><img src="<?= e($p['img']) ?>" alt=""><?php else: ?><div class="ph"></div><?php endif; ?>
+      <div><b><?= e(empty($p['montres']) ? $p['nom'] : libelle_commande($p)) ?></b><span><?= fcfa($p['prix']) ?><?php if (isset($p['prix_avant']) || isset($p['prix_separes'])): ?> <s><?= fcfa($p['prix_separes'] ?? $p['prix_avant']) ?></s><?php endif; ?></span></div>
     </div>
     <?php foreach ($err as $m): ?><div class="msg err"><?= e($m) ?></div><?php endforeach; ?>
 
     <?php if ($invite): ?>
-      <form class="f" method="post" action="commander.php?ref=<?= e(rawurlencode($p['id'])) ?>&amp;invite=1">
+      <form class="f" method="post" action="commander.php?<?= e($cible) ?>&amp;invite=1">
         <?= csrf_field() ?>
         <div class="hp" aria-hidden="true"><label>Ne pas remplir <input name="site_web" tabindex="-1" autocomplete="off"></label></div>
         <label>Numéro WhatsApp
@@ -93,7 +103,7 @@ require __DIR__ . '/inc/header.php';
         <a class="btn gold" href="connexion.php?retour=<?= e(rawurlencode($retour)) ?>">Se connecter</a>
         <a class="btn ghost" href="inscription.php?retour=<?= e(rawurlencode($retour)) ?>">Créer mon compte</a>
         <div class="or">ou</div>
-        <a class="btn wa" href="commander.php?ref=<?= e(rawurlencode($p['id'])) ?>&amp;invite=1"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>Commander sans compte</a>
+        <a class="btn wa" href="commander.php?<?= e($cible) ?>&amp;invite=1"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z"/></svg>Commander sans compte</a>
       </div>
     <?php endif; ?>
   </div>

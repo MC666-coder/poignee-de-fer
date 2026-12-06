@@ -93,3 +93,15 @@ select option{background:#2a1b12}
 .s-annulee .sv-now b{color:#c23136}
 .s-annulee .sv-steps li.fait i,.s-annulee .sv-steps li.fait::before{background:#b9aea4;border-color:#b9aea4}
 .mc-vide{color:#e6d8ca}
+
+/* Coffrets et promotions sur les cartes blanches */
+.info .lst{color:#4a3a2e}
+.price s{color:#9a8574}
+.info .eco{color:#2e7d4f}
+.info .fin{color:#c0392b}
+.addbox{color:var(--brun);border-color:rgba(168,105,47,.45)}
+.addbox:hover{border-color:var(--brun)}
+.addbox.on{background:rgba(217,160,102,.16);border-color:var(--brun)}
+.pic .nb{background:#22160f;color:var(--gold2)}
+.tray-in{background:rgba(34,22,15,.96)}
+.tray-pics img,.tray-pics span{border-color:#22160f}

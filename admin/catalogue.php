@@ -54,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $badge = trim((string)($_POST['badge'] ?? ''));
     if (mb_strlen($nom) < 2 || mb_strlen($nom) > 120) $err[] = 'Donnez un nom à la montre.';
     if ($prix < 100 || $prix > 100000000) $err[] = 'Indiquez un prix en FCFA.';
-    if (!isset(CATEGORIES[$cat])) $err[] = 'Choisissez une catégorie : pour lui, pour elle ou coffret.';
+    if (!isset(CATEGORIES[$cat])) $err[] = 'Choisissez une catégorie : pour lui ou pour elle.';
     if (mb_strlen($desc) > 255) $err[] = 'La description est trop longue (255 caractères maximum).';
     if (mb_strlen($badge) > 40) $err[] = "L'étiquette est trop longue (40 caractères maximum).";
 
@@ -118,7 +118,7 @@ admin_haut('Catalogue', 'catalogue');
       <div>
         <div style="font-size:14px;font-weight:500;margin-bottom:8px">Catégorie</div>
         <div class="cats">
-          <?php foreach (CATEGORIES as $k => $l): ?>
+          <?php foreach (CATEGORIES as $k => $l): if ($k === 'duo') continue; ?>
             <label><input type="radio" name="cat" value="<?= $k ?>" <?= $k === 'homme' ? 'checked' : '' ?>><?= e($l) ?></label>
           <?php endforeach; ?>
         </div>

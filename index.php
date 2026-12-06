@@ -47,7 +47,8 @@ $c = client();
       <button data-f="tous" aria-pressed="true">Toutes</button>
       <button data-f="homme" aria-pressed="false">Homme</button>
       <button data-f="femme" aria-pressed="false">Femme</button>
-      <button data-f="duo" aria-pressed="false">Coffrets</button>
+      <button data-f="coffrets" aria-pressed="false">Coffrets</button>
+      <button data-f="promos" aria-pressed="false" hidden>Promos</button>
       <select id="sort" aria-label="Trier par prix"><option value="">Trier</option><option value="asc">Prix croissant</option><option value="desc">Prix décroissant</option></select>
     </div>
     <div class="grid" id="grid"></div>
@@ -65,5 +66,5 @@ $c = client();
   </div>
 </section>
 
-<script nonce="<?= nonce() ?>"><?php $cp = catalogue_public(); ?>window.PRODUITS = <?= json_encode($cp['produits'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>; window.PRODUITS_V = <?= json_encode($cp['v']) ?>;</script>
+<script nonce="<?= nonce() ?>"><?php $cp = catalogue_public(); ?>window.PRODUITS = <?= json_encode($cp['produits'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>; window.COFFRETS = <?= json_encode($cp['coffrets'], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?>; window.REMISE_SM = <?= (int)$cp['remise_sur_mesure'] ?>; window.PRODUITS_V = <?= json_encode($cp['v']) ?>;</script>
 <?php require __DIR__ . '/inc/footer.php'; ?>

@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . "/offres.php";
+
 // Le catalogue se gère maintenant depuis l'espace admin (admin/ > Catalogue).
 // Cette liste ne sert qu'une fois : elle remplit le catalogue à la première visite.
 const PRODUITS_DEPART = [
@@ -32,14 +34,14 @@ function produit_vers_page(array $r): array {
 
 function produits_actifs(): array {
     $rows = db()->query('SELECT * FROM produits WHERE actif = 1 ORDER BY cree_le DESC, id DESC')->fetchAll();
-    return array_map('produit_vers_page', $rows);
+    return array_map(fn($r) => appliquer_promo(produit_vers_page($r), 'produit'), $rows);
 }
 
 function produit(string $ref): ?array {
     $st = db()->prepare('SELECT * FROM produits WHERE ref = ? AND actif = 1');
     $st->execute([$ref]);
     $r = $st->fetch();
-    return $r ? produit_vers_page($r) : null;
+    return $r ? appliquer_promo(produit_vers_page($r), 'produit') : null;
 }
 
 // Liste complète pour l'admin (montres en ligne et retirées) + empreinte pour la mise à jour en direct
@@ -57,6 +59,6 @@ function catalogue_admin(): array {
 
 // Montres en ligne pour le site + empreinte (la collection se met à jour toute seule)
 function catalogue_public(): array {
-    $list = produits_actifs();
-    return ['produits' => $list, 'v' => md5(json_encode($list))];
+    $d = ['produits' => produits_actifs(), 'coffrets' => coffrets_actifs(), 'remise_sur_mesure' => remise_sur_mesure()];
+    return $d + ['v' => md5(json_encode($d))];
 }

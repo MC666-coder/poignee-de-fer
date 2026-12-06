@@ -188,6 +188,8 @@ function admin_haut(string $titre, string $actif = ''): void {
     <?php if ($config): ?><a href="configuration.php" class="<?= $actif === 'config' ? 'on' : '' ?>">Configuration <span class="dot"></span></a><?php endif; ?>
     <a href="index.php" class="<?= $actif === 'bord' ? 'on' : '' ?>">Tableau de bord</a>
     <a href="catalogue.php" class="<?= $actif === 'catalogue' ? 'on' : '' ?>">Catalogue</a>
+    <a href="coffrets.php" class="<?= $actif === 'coffrets' ? 'on' : '' ?>">Coffrets</a>
+    <a href="promotions.php" class="<?= $actif === 'promotions' ? 'on' : '' ?>">Promotions</a>
     <a href="application.php" class="<?= $actif === 'application' ? 'on' : '' ?>">Application</a>
     <a href="whatsapp.php" class="<?= $actif === 'whatsapp' ? 'on' : '' ?>">WhatsApp</a>
     <a href="securite.php" class="<?= $actif === 'securite' ? 'on' : '' ?>">Sécurité<?php if (!$moi['totp_actif'] && double_auth_requise($moi)): ?> <span class="dot"></span><?php endif; ?></a>

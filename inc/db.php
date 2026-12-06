@@ -199,6 +199,43 @@ function db(): PDO {
         actif TINYINT NOT NULL DEFAULT 1,
         cree_le DATETIME NOT NULL
     )$tail");
+    // Coffrets cadeaux : 2 montres ou plus du catalogue, prix = somme des montres moins la remise du coffret
+    $pdo->exec("CREATE TABLE IF NOT EXISTS coffrets (
+        id $auto,
+        ref VARCHAR(20) NOT NULL UNIQUE,
+        nom VARCHAR(120) NOT NULL,
+        theme VARCHAR(20) NOT NULL,
+        description VARCHAR(255) NULL,
+        remise INT NOT NULL DEFAULT 10,
+        badge VARCHAR(40) NULL,
+        actif TINYINT NOT NULL DEFAULT 1,
+        cree_le DATETIME NOT NULL
+    )$tail");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS coffret_montres (
+        id $auto,
+        coffret_id INT NOT NULL,
+        produit_ref VARCHAR(20) NOT NULL,
+        position INT NOT NULL DEFAULT 0
+    )$tail");
+    // Promotions sur une montre ou un coffret, avec dates facultatives
+    $pdo->exec("CREATE TABLE IF NOT EXISTS promotions (
+        id $auto,
+        cible_type VARCHAR(10) NOT NULL,
+        cible_ref VARCHAR(20) NOT NULL,
+        type VARCHAR(5) NOT NULL,
+        valeur INT NOT NULL,
+        libelle VARCHAR(40) NULL,
+        debut DATETIME NULL,
+        fin DATETIME NULL,
+        actif TINYINT NOT NULL DEFAULT 1,
+        cree_le DATETIME NOT NULL
+    )$tail");
+    // Le nom d'un coffret commandé (avec ses montres) dépasse 120 caractères
+    if (DB_DRIVER !== 'sqlite' && !reglage_brut($pdo, 'schema_produit_255')) {
+        $pdo->exec('ALTER TABLE commandes MODIFY produit VARCHAR(255) NOT NULL');
+        $pdo->prepare('INSERT INTO reglages (cle, valeur) VALUES (?, ?)')->execute(['schema_produit_255', '1']);
+    }
+
     // Première visite : on reprend les montres de départ
     if (!$pdo->query('SELECT COUNT(*) FROM produits')->fetchColumn()) {
         require_once __DIR__ . '/produits.php';
@@ -210,6 +247,13 @@ function db(): PDO {
     }
 
     return $pdo;
+}
+
+function reglage_brut(PDO $pdo, string $cle): ?string {
+    $st = $pdo->prepare('SELECT valeur FROM reglages WHERE cle = ?');
+    $st->execute([$cle]);
+    $v = $st->fetchColumn();
+    return $v === false ? null : $v;
 }
 
 function colonne_existe(PDO $pdo, string $table, string $col): bool {
