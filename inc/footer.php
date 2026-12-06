@@ -7,6 +7,11 @@
       <a href="https://wa.me/<?= e($n) ?>" target="_blank" rel="noopener">WhatsApp <?= e(tel_lisible($n)) ?></a>
     <?php endforeach; ?>
   </div>
+  <nav class="legaux" aria-label="Informations légales">
+    <a href="mentions-legales.php">Mentions légales</a>
+    <a href="conditions-de-vente.php">Conditions de vente</a>
+    <a href="confidentialite.php">Confidentialité</a>
+  </nav>
   <div class="signature">
     © <?= date('Y') ?> <?= e(BOUTIQUE) ?> · Tous droits réservés<br>
     Site conçu et réalisé par

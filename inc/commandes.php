@@ -142,7 +142,11 @@ function valider_numero(string $saisie, string $par, ?string &$wa = null): array
 // Toutes les données du tableau de bord (utilisées par la page et par la mise à jour en direct)
 function donnees_tableau(): array {
     // ménage : les demandes jamais confirmées disparaissent au bout de 30 jours
-    if (random_int(1, 30) === 1) db()->prepare("DELETE FROM commandes WHERE etat = 'attente' AND cree_le < ?")->execute([date('Y-m-d H:i:s', time() - 30 * 86400)]);
+    if (random_int(1, 30) === 1) {
+        db()->prepare("DELETE FROM commandes WHERE etat = 'attente' AND cree_le < ?")->execute([date('Y-m-d H:i:s', time() - 30 * 86400)]);
+        // politique de confidentialité : les commandes terminées ou annulées sont gardées 3 ans
+        db()->prepare("DELETE FROM commandes WHERE etat IN ('terminee', 'annulee') AND COALESCE(maj_le, cree_le) < ?")->execute([date('Y-m-d H:i:s', strtotime('-3 years'))]);
+    }
 
     $rows = db()->query("SELECT o.id, o.numero, o.ref, o.produit, o.prix, o.etat, o.cree_le, o.maj_le, o.par, o.client_id,
             o.valide_le, o.paye_le, o.traitement_le, o.expedie_le, o.termine_le, o.tel AS tel_cmd, o.nom_client, o.quartier_client, o.wa_etape,

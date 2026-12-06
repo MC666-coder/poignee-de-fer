@@ -25,6 +25,16 @@ const CREATEUR = 'MBOUROU Claude Marvine';
 const CREATEUR_CONTACT = '';
 const EMAIL_BOUTIQUE = 'poigneedefer241@gmail.com';
 
+// ---- Pages légales (mentions légales, conditions de vente, confidentialité) ----
+// Responsables du site et de la boutique (éditeurs), au format « NOM Prénom(s) ».
+const RESPONSABLES = ['MBOUROU Claude Marvine', 'MOUNDOUNGA MBADINGA Glen Yowan'];
+// Statut officiel. Vide = activité en cours de déclaration. Une fois déclarée, ex. :
+// 'Micro-entreprise, SIRET 123 456 789 00012' ou 'Entreprise individuelle, RCCM GA-LBV-2027-A-00000'
+const STATUT_JURIDIQUE = '';
+const ADRESSE_BOUTIQUE = 'Libreville, Gabon';     // adresse complète à indiquer dès la déclaration
+const HEBERGEUR = "LWS (Ligne Web Services), 10 rue Penthièvre, 75008 Paris, France · www.lws.fr";
+const LEGAL_MAJ = '2026-12-07';                    // date de dernière mise à jour des pages légales
+
 // Base de données MySQL de WAMP (réglages par défaut de WAMP).
 // La base et les tables sont créées automatiquement à la première visite.
 const DB_DRIVER = 'mysql';          // 'mysql' (WAMP) ou 'sqlite' (tests)

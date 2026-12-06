@@ -92,6 +92,7 @@ require __DIR__ . '/inc/header.php';
       </div>
       <p class="opt" style="margin:-8px 0 0;font-size:13px">Au moins 8 caractères, avec des lettres et des chiffres.</p>
       <button class="btn gold" type="submit">Créer mon compte</button>
+      <p class="note legal-ok" style="margin-top:0">En créant votre compte, vous acceptez nos <a href="conditions-de-vente.php" target="_blank">conditions de vente</a> et notre <a href="confidentialite.php" target="_blank">politique de confidentialité</a>.</p>
     </form>
     <p class="alt">Déjà client ? <a href="connexion.php?retour=<?= e(rawurlencode($retour)) ?>">Se connecter</a></p>
   </div>
