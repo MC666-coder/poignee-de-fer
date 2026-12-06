@@ -18,7 +18,7 @@ function flash_cf(string $type, string $txt): void { $_SESSION['flash_coffrets']
 $montres = db()->query('SELECT ref, nom, cat, prix, img FROM produits WHERE actif = 1 ORDER BY cat, prix')->fetchAll();
 $refs_ok = array_column($montres, 'ref');
 $err = [];
-$v = ['ref' => '', 'nom' => '', 'theme' => 'lui-elle', 'description' => '', 'remise' => 10, 'badge' => '', 'actif' => 1, 'montres' => []];
+$v = ['ref' => '', 'nom' => '', 'theme' => '', 'description' => '', 'remise' => 10, 'badge' => '', 'actif' => 1, 'montres' => []];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     } elseif ($action === 'enregistrer') {
         $v = [
-            'ref' => (string)($_POST['ref'] ?? ''), 'nom' => trim((string)($_POST['nom'] ?? '')), 'theme' => (string)($_POST['theme'] ?? ''),
+            'ref' => (string)($_POST['ref'] ?? ''), 'nom' => trim((string)($_POST['nom'] ?? '')), 'theme' => trim(preg_replace('/\s+/u', ' ', (string)($_POST['theme'] ?? ''))),
             'description' => trim((string)($_POST['description'] ?? '')), 'remise' => (int)($_POST['remise'] ?? -1),
             'badge' => trim((string)($_POST['badge'] ?? '')), 'actif' => empty($_POST['actif']) ? 0 : 1,
             'montres' => array_values(array_unique(array_intersect(array_map('strval', (array)($_POST['montres'] ?? [])), $refs_ok))),
@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $exist = $v['ref'] !== '' ? coffret_ligne($v['ref']) : null;
         if ($v['ref'] !== '' && !$exist) $err[] = 'Coffret introuvable.';
         if (mb_strlen($v['nom']) < 2 || mb_strlen($v['nom']) > 120) $err[] = 'Donnez un nom au coffret (ex. « Nos deux poignets »).';
-        if (!isset(THEMES[$v['theme']])) $err[] = 'Choisissez un thème.';
+        if (mb_strlen($v['theme']) < 2 || mb_strlen($v['theme']) > 40) $err[] = 'Écrivez le thème du coffret (2 à 40 caractères, ex. « Saint-Valentin »).';
         if ($v['remise'] < 0 || $v['remise'] > 50) $err[] = 'La remise doit être entre 0 et 50 %.';
         if (count($v['montres']) < COFFRET_MIN) $err[] = 'Cochez au moins ' . COFFRET_MIN . ' montres.';
         if (count($v['montres']) > COFFRET_MAX) $err[] = COFFRET_MAX . ' montres maximum par coffret.';
@@ -88,7 +88,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 } elseif (isset($_GET['modifier']) && ($c = coffret_ligne((string)$_GET['modifier']))) {
     $st = db()->prepare('SELECT produit_ref FROM coffret_montres WHERE coffret_id = ? ORDER BY position, id');
     $st->execute([$c['id']]);
-    $v = ['ref' => $c['ref'], 'nom' => $c['nom'], 'theme' => $c['theme'], 'description' => (string)$c['description'], 'remise' => (int)$c['remise'],
+    $v = ['ref' => $c['ref'], 'nom' => $c['nom'], 'theme' => theme_lisible((string)$c['theme']), 'description' => (string)$c['description'], 'remise' => (int)$c['remise'],
           'badge' => (string)$c['badge'], 'actif' => (int)$c['actif'], 'montres' => $st->fetchAll(PDO::FETCH_COLUMN)];
 }
 
@@ -96,6 +96,8 @@ $flash = $_SESSION['flash_coffrets'] ?? null;
 unset($_SESSION['flash_coffrets']);
 $liste = array_map(fn($c) => coffret_vers_page($c, false) + ['actif' => (int)$c['actif']], db()->query('SELECT * FROM coffrets ORDER BY actif DESC, cree_le DESC, id DESC')->fetchAll());
 $promos = promos_en_cours();
+// Idées de thèmes : ceux déjà utilisés d'abord, puis les suggestions
+$themes = array_values(array_unique(array_merge(array_map(fn($o) => $o['theme_label'], $liste), THEMES_SUGGERES)));
 
 admin_haut('Coffrets', 'coffrets');
 ?>
@@ -124,8 +126,9 @@ admin_haut('Coffrets', 'coffrets');
     <input type="hidden" name="ref" value="<?= e($v['ref']) ?>">
     <div class="two-col">
       <label>Nom du coffret <input name="nom" maxlength="120" required placeholder="Nos deux poignets" value="<?= e($v['nom']) ?>"></label>
-      <label>Thème
-        <select name="theme"><?php foreach (THEMES as $k => $l): ?><option value="<?= $k ?>" <?= $v['theme'] === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
+      <label>Thème <span class="opt">(écrivez le vôtre ou choisissez une idée)</span>
+        <input name="theme" list="themes" maxlength="40" required placeholder="Saint-Valentin, Meilleurs amis…" value="<?= e($v['theme']) ?>" autocomplete="off">
+        <datalist id="themes"><?php foreach ($themes as $t): ?><option value="<?= e($t) ?>"><?php endforeach; ?></datalist>
       </label>
     </div>
     <div>

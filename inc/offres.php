@@ -9,13 +9,12 @@
 //    Elle s'applique au prix affiché et au prix enregistré dans la commande.
 // ============================================================
 
-const THEMES = [
-    'lui-elle' => 'Lui & elle',
-    'amoureux' => 'Amoureux',
-    'amis'     => 'Meilleurs amis',
-    'famille'  => 'Famille',
-    'cadeau'   => 'Idée cadeau',
-];
+// Thème d'un coffret : texte libre choisi par l'équipe (ex. « Saint-Valentin », « Pour les jumeaux »).
+// Ces idées sont seulement proposées dans l'admin, avec les thèmes déjà utilisés.
+const THEMES_SUGGERES = ['Lui & elle', 'Amoureux', 'Meilleurs amis', 'Famille', 'Idée cadeau'];
+// Anciens codes (premiers coffrets) -> texte affiché
+const THEMES_ANCIENS = ['lui-elle' => 'Lui & elle', 'amoureux' => 'Amoureux', 'amis' => 'Meilleurs amis', 'famille' => 'Famille', 'cadeau' => 'Idée cadeau'];
+function theme_lisible(string $t): string { return THEMES_ANCIENS[$t] ?? ($t !== '' ? $t : 'Coffret'); }
 const COFFRET_MIN = 2;          // montres minimum dans un coffret
 const COFFRET_MAX = 6;          // montres maximum (coffret sur mesure compris)
 const REMISE_SUR_MESURE_DEFAUT = 10;
@@ -88,7 +87,7 @@ function coffret_vers_page(array $c, bool $public = true): ?array {
     if ($public && count($montres) < COFFRET_MIN) return null;
     $separes = array_sum(array_column($montres, 'prix'));
     $o = [
-        'id' => $c['ref'], 'type' => 'coffret', 'nom' => $c['nom'], 'theme' => $c['theme'], 'theme_label' => THEMES[$c['theme']] ?? 'Coffret',
+        'id' => $c['ref'], 'type' => 'coffret', 'nom' => $c['nom'], 'theme' => $c['theme'], 'theme_label' => theme_lisible((string)$c['theme']),
         'desc' => (string)$c['description'], 'badge' => $c['badge'] ?: null, 'remise' => (int)$c['remise'],
         'montres' => $montres, 'prix_separes' => $separes, 'prix' => arrondi_prix($separes * (100 - (int)$c['remise']) / 100),
     ];

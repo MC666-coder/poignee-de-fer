@@ -204,7 +204,7 @@ function db(): PDO {
         id $auto,
         ref VARCHAR(20) NOT NULL UNIQUE,
         nom VARCHAR(120) NOT NULL,
-        theme VARCHAR(20) NOT NULL,
+        theme VARCHAR(40) NOT NULL,
         description VARCHAR(255) NULL,
         remise INT NOT NULL DEFAULT 10,
         badge VARCHAR(40) NULL,
@@ -230,6 +230,10 @@ function db(): PDO {
         actif TINYINT NOT NULL DEFAULT 1,
         cree_le DATETIME NOT NULL
     )$tail");
+    if (DB_DRIVER !== 'sqlite' && !reglage_brut($pdo, 'schema_theme_40')) {          // thème libre (40 caractères)
+        $pdo->exec('ALTER TABLE coffrets MODIFY theme VARCHAR(40) NOT NULL');
+        $pdo->prepare('INSERT INTO reglages (cle, valeur) VALUES (?, ?)')->execute(['schema_theme_40', '1']);
+    }
     // Le nom d'un coffret commandé (avec ses montres) dépasse 120 caractères
     if (DB_DRIVER !== 'sqlite' && !reglage_brut($pdo, 'schema_produit_255')) {
         $pdo->exec('ALTER TABLE commandes MODIFY produit VARCHAR(255) NOT NULL');
