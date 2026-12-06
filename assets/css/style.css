@@ -366,3 +366,5 @@ body.vue-admin .acct,body.vue-admin .welcome,body.vue-admin .hero a[href="inscri
 body.vue-admin .tabbar a[href="connexion.php"],body.vue-admin .tabbar a[href="compte.php"],body.vue-admin .tabbar a[href="mes-commandes.php"]{display:none}
 body.has-tray .back-admin{bottom:104px}
 @media(max-width:760px){body.has-tray .back-admin{bottom:calc(220px + env(safe-area-inset-bottom))}}
+.addbox .s{display:none}
+@media(max-width:760px){.addbox .l{display:none}.addbox .s{display:inline}}

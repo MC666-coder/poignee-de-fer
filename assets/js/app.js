@@ -77,7 +77,9 @@ document.querySelectorAll("table.stack").forEach(t => {
     + (p.badge && p.badge !== p.promo?.libelle ? `<span class="badge${p.promo ? " second" : ""}">${esc(p.badge)}</span>` : "");
   const prixHtml = (prix, avant) => `<span class="price">${fcfa(prix)}${avant && avant > prix ? `<s>${fcfa(avant)}</s>` : ""}</span>`;
 
-  // opts.panier : affiche le bouton « + Coffret » (collection publique uniquement)
+  // Bouton qui met une montre dans le coffret sur mesure du client
+  const texteAjout = dedans => dedans ? `<span class="l">✓ Dans mon coffret</span><span class="s">✓ Coffret</span>` : `<span class="l">+ Mettre dans mon coffret</span><span class="s">+ Coffret</span>`;
+  // opts.panier : affiche le bouton « + Mettre dans mon coffret » (collection publique uniquement)
   const carte = (p, i = 0, opts = {}) => `
       <article class="card" style="transition-delay:${i*60}ms">
         <div class="pic${p.cat==="femme"?" f":""}">${badges(p)}${pic(p)}</div>
@@ -88,7 +90,7 @@ document.querySelectorAll("table.stack").forEach(t => {
           ${p.promo && finPromo(p.promo.fin) ? `<em class="fin">${finPromo(p.promo.fin)}</em>` : ""}
           <div class="row">${prixHtml(p.prix, p.prix_avant)}
             <a class="choose" href="commander.php?ref=${encodeURIComponent(p.id)}">${waIcon}Choisir</a></div>
-          ${opts.panier ? `<button type="button" class="addbox${opts.dedans ? " on" : ""}" data-add="${esc(p.id)}" aria-pressed="${opts.dedans ? "true" : "false"}">${opts.dedans ? "✓ Dans mon coffret" : "+ Ajouter à un coffret"}</button>` : ""}
+          ${opts.panier ? `<button type="button" class="addbox${opts.dedans ? " on" : ""}" data-add="${esc(p.id)}" aria-pressed="${opts.dedans ? "true" : "false"}">${texteAjout(opts.dedans)}</button>` : ""}
         </div>
       </article>`;
 
@@ -149,24 +151,29 @@ if (grid && window.PRODUITS) {
     else if (box.length >= MAXI) { b.textContent = `${MAXI} montres maximum`; return; }
     else box.push(id);
     const on = box.includes(id);
-    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.textContent = on ? "✓ Dans mon coffret" : "+ Ajouter à un coffret";
+    b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); b.innerHTML = texteAjout(on);
     majTray();
   });
 
   function render() {
-    let montres = filtre === "coffrets" ? [] : P.filter(p => filtre === "tous" || p.cat === filtre || (filtre === "promos" && p.promo));
+    // Filtre « Coffrets » : les coffrets préparés, puis toutes les montres pour composer le sien
+    let montres = P.filter(p => filtre === "tous" || filtre === "coffrets" || p.cat === filtre || (filtre === "promos" && p.promo));
     let coffrets = filtre === "coffrets" || filtre === "tous" ? C : filtre === "promos" ? C.filter(o => o.promo) : [];
     if (tri) { const s = (a, b) => tri === "asc" ? a.prix - b.prix : b.prix - a.prix; montres = [...montres].sort(s); coffrets = [...coffrets].sort(s); }
-    const html = coffrets.map((o, i) => carteCoffret(o, i)).join("") + montres.map((p, i) => carte(p, i + coffrets.length, {panier: true, dedans: box.includes(p.id)})).join("");
+    const cartesCoffrets = coffrets.map((o, i) => carteCoffret(o, i)).join("");
+    const cartesMontres = montres.map((p, i) => carte(p, i + coffrets.length, {panier: true, dedans: box.includes(p.id)})).join("");
     // Messages quand il n'y a encore rien à montrer
     const bientot = (titre, texte) => `<div class="bientot"><span class="bt-trait" aria-hidden="true"></span><h3>${titre}</h3><p>${texte}</p><b>Restez à l'affût.</b></div>`;
-    const vide = filtre === "coffrets"
-      ? bientot("Deux poignets, une même élégance.", "Nos premiers coffrets arrivent bientôt. En attendant, composez le vôtre avec « + Ajouter à un coffret » sur nos montres.")
-      : filtre === "promos"
-      ? bientot("Le calme avant la bonne affaire.", "Aucune promotion en cours. Les prochaines arrivent sans prévenir.")
-      : `<div class="empty">Aucune montre ici pour le moment.</div>`;
-    const aide = filtre === "coffrets" && html ? `<div class="sm-aide"><b>Composez votre propre coffret</b><span>Sur chaque montre, appuyez sur « + Ajouter à un coffret » : dès 2 montres, -${REM} % sur l'ensemble.</span></div>` : "";
-    grid.innerHTML = aide + (html || vide);
+    if (filtre === "coffrets") {
+      const aide = `<div class="sm-aide" id="composer"><b>Composez votre propre coffret</b><span>Appuyez sur le bouton « + » sous les montres qui vous plaisent : dès 2 montres, -${REM} % sur l'ensemble.</span></div>`;
+      grid.innerHTML = (cartesCoffrets || bientot("Deux poignets, une même élégance.", "Nos premiers coffrets arrivent bientôt. En attendant, composez le vôtre juste en dessous, avec les montres de votre choix."))
+        + (cartesMontres ? aide + cartesMontres : "");
+    } else {
+      const html = cartesCoffrets + cartesMontres;
+      grid.innerHTML = html || (filtre === "promos"
+        ? bientot("Le calme avant la bonne affaire.", "Aucune promotion en cours. Les prochaines arrivent sans prévenir.")
+        : `<div class="empty">Aucune montre ici pour le moment.</div>`);
+    }
     grid.querySelectorAll(".card").forEach(c => io.observe(c));
   }
   function setFilter(f) {
