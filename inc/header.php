@@ -17,7 +17,7 @@ $base = $accueil ? '' : 'index.php';
 <link rel="stylesheet" href="<?= asset('assets/css/style.css') ?>">
 <link rel="stylesheet" href="<?= asset('assets/css/theme.css') ?>"><?php // thème Chocolat & Blanc, site officiel uniquement ?>
 </head>
-<body class="<?= $accueil ? 'home' : 'page' ?>">
+<body class="<?= $accueil ? 'home' : 'page' ?><?= !empty($_SESSION['admin']) ? ' vue-admin' : '' ?>">
 <div class="sky"></div>
 <canvas id="dust" aria-hidden="true"></canvas>
 

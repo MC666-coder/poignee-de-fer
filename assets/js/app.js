@@ -154,16 +154,19 @@ if (grid && window.PRODUITS) {
   });
 
   function render() {
-    const promos = P.some(p => p.promo) || C.some(o => o.promo);
-    const bp = document.querySelector('.bar [data-f="promos"]');
-    if (bp) bp.hidden = !promos;
-    if (filtre === "promos" && !promos) filtre = "tous";
     let montres = filtre === "coffrets" ? [] : P.filter(p => filtre === "tous" || p.cat === filtre || (filtre === "promos" && p.promo));
     let coffrets = filtre === "coffrets" || filtre === "tous" ? C : filtre === "promos" ? C.filter(o => o.promo) : [];
     if (tri) { const s = (a, b) => tri === "asc" ? a.prix - b.prix : b.prix - a.prix; montres = [...montres].sort(s); coffrets = [...coffrets].sort(s); }
-    const aide = filtre === "coffrets" ? `<div class="sm-aide"><b>Composez votre propre coffret</b><span>Sur chaque montre, appuyez sur « + Ajouter à un coffret » : dès 2 montres, -${REM} % sur l'ensemble.</span></div>` : "";
     const html = coffrets.map((o, i) => carteCoffret(o, i)).join("") + montres.map((p, i) => carte(p, i + coffrets.length, {panier: true, dedans: box.includes(p.id)})).join("");
-    grid.innerHTML = aide + (html || `<div class="empty">${filtre === "coffrets" ? "Pas encore de coffret préparé : composez le vôtre avec « + Ajouter à un coffret » sur les montres." : "Aucune montre ici pour le moment."}</div>`);
+    // Messages quand il n'y a encore rien à montrer
+    const bientot = (titre, texte) => `<div class="bientot"><span class="bt-trait" aria-hidden="true"></span><h3>${titre}</h3><p>${texte}</p><b>Restez à l'affût.</b></div>`;
+    const vide = filtre === "coffrets"
+      ? bientot("Deux poignets, une même élégance.", "Nos premiers coffrets arrivent bientôt. En attendant, composez le vôtre avec « + Ajouter à un coffret » sur nos montres.")
+      : filtre === "promos"
+      ? bientot("Le calme avant la bonne affaire.", "Aucune promotion en cours. Les prochaines arrivent sans prévenir.")
+      : `<div class="empty">Aucune montre ici pour le moment.</div>`;
+    const aide = filtre === "coffrets" && html ? `<div class="sm-aide"><b>Composez votre propre coffret</b><span>Sur chaque montre, appuyez sur « + Ajouter à un coffret » : dès 2 montres, -${REM} % sur l'ensemble.</span></div>` : "";
+    grid.innerHTML = aide + (html || vide);
     grid.querySelectorAll(".card").forEach(c => io.observe(c));
   }
   function setFilter(f) {

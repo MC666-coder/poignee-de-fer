@@ -48,7 +48,7 @@ $c = client();
       <button data-f="homme" aria-pressed="false">Homme</button>
       <button data-f="femme" aria-pressed="false">Femme</button>
       <button data-f="coffrets" aria-pressed="false">Coffrets</button>
-      <button data-f="promos" aria-pressed="false" hidden>Promos</button>
+      <button data-f="promos" aria-pressed="false">Promos</button>
       <select id="sort" aria-label="Trier par prix"><option value="">Trier</option><option value="asc">Prix croissant</option><option value="desc">Prix décroissant</option></select>
     </div>
     <div class="grid" id="grid"></div>
