@@ -56,7 +56,6 @@ legal_haut('Politique de confidentialité', 'Quelles informations nous gardons s
 <section>
   <h2>Vos droits</h2>
   <p>À tout moment, vous pouvez nous demander de <b>voir</b>, <b>corriger</b> ou <b>effacer</b> vos informations, ou refuser qu'elles soient utilisées. Écrivez-nous sur WhatsApp ou par e-mail : nous répondons sous 30 jours au plus tard.</p>
-  <p>Si vous estimez que vos droits ne sont pas respectés, vous pouvez vous adresser à l'autorité de protection des données de votre pays (en France : la CNIL, <a href="https://www.cnil.fr" target="_blank" rel="noopener">cnil.fr</a> ; au Gabon : la CNPDCP).</p>
 </section>
 
 <section>
