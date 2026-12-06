@@ -67,6 +67,9 @@ function db(): PDO {
         'quartier_client' => 'VARCHAR(120) NULL',
         // Dernière étape dont le client a été prévenu sur WhatsApp
         'wa_etape' => 'VARCHAR(20) NULL',
+        // Stock : montres concernées (« PF-H-001,PF-F-002 ») et stock déjà retiré (1) ou non (0)
+        'montres' => 'VARCHAR(255) NULL',
+        'stock_retire' => 'TINYINT NOT NULL DEFAULT 0',
     ];
     $migrer = !colonne_existe($pdo, 'commandes', 'etat');
     $sansTel = !colonne_existe($pdo, 'commandes', 'tel');
@@ -199,6 +202,9 @@ function db(): PDO {
         actif TINYINT NOT NULL DEFAULT 1,
         cree_le DATETIME NOT NULL
     )$tail");
+    // Stock de chaque montre (nombre de pièces disponibles, 1 par défaut)
+    if (!colonne_existe($pdo, 'produits', 'stock')) $pdo->exec('ALTER TABLE produits ADD COLUMN stock INT NOT NULL DEFAULT 1');
+
     // Coffrets cadeaux : 2 montres ou plus du catalogue, prix = somme des montres moins la remise du coffret
     $pdo->exec("CREATE TABLE IF NOT EXISTS coffrets (
         id $auto,

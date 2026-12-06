@@ -64,6 +64,34 @@ function etapes_possibles(array $cmd): array {
     return $ok;
 }
 
+// ---------- stock ----------
+// Montres d'une commande : colonne « montres » (« PF-H-001,PF-F-002 »), sinon la référence d'une montre seule
+function refs_commande(array $cmd): array {
+    $m = (string)($cmd['montres'] ?? '');
+    if ($m === '' && str_starts_with((string)$cmd['ref'], 'PF-')) $m = $cmd['ref'];
+    return array_values(array_filter(array_map('trim', explode(',', $m))));
+}
+
+// Noms des montres de la liste qui n'ont plus de stock
+function stock_manquant(array $refs): array {
+    if (!$refs) return [];
+    $st = db()->prepare('SELECT nom FROM produits WHERE ref IN (' . implode(',', array_fill(0, count($refs), '?')) . ') AND stock <= 0');
+    $st->execute($refs);
+    return array_map(fn($n) => '« ' . nom_court($n) . ' »', $st->fetchAll(PDO::FETCH_COLUMN));
+}
+
+// Retire (-1) ou rend (+1) une pièce de chaque montre ; note dans l'historique quand une montre tombe à 0
+function bouger_stock(array $refs, int $delta, string $par): void {
+    foreach ($refs as $ref) {
+        db()->prepare('UPDATE produits SET stock = CASE WHEN stock + ? < 0 THEN 0 ELSE stock + ? END WHERE ref = ?')->execute([$delta, $delta, $ref]);
+        $st = db()->prepare('SELECT nom, stock FROM produits WHERE ref = ?');
+        $st->execute([$ref]);
+        $p = $st->fetch();
+        if ($p && $delta < 0 && (int)$p['stock'] === 0) journaliser($par, 'catalogue', 'epuisee', $ref, "« {$p['nom']} » est épuisée : dernière pièce vendue");
+        if ($p && $delta > 0 && (int)$p['stock'] === 1) journaliser($par, 'catalogue', 'remise', $ref, "« {$p['nom']} » est de nouveau disponible (commande annulée)");
+    }
+}
+
 // Change l'étape d'une commande. Renvoie un message d'erreur ou null.
 // $wa (sortie) : 'envoye' si le client sans compte a été prévenu automatiquement, 'a_faire' s'il faut le prévenir à la main.
 function changer_etat(int $id, string $etat, string $par, ?string &$wa = null): ?string {
@@ -80,6 +108,13 @@ function changer_etat(int $id, string $etat, string $par, ?string &$wa = null): 
         return "Impossible de passer {$cmd['numero']} de « " . (ETATS[$avant][0] ?? $avant) . " » à « " . ETATS[$etat][0] . " » directement.";
     }
 
+    // Stock : retiré dès que la commande est payée (ou plus loin), rendu si elle revient avant ou est annulée
+    $refs = refs_commande($cmd);
+    $doitRetirer = $etat !== 'annulee' && rang_etape($etat) >= rang_etape('payee');
+    $retire = (int)($cmd['stock_retire'] ?? 0) === 1;
+    if ($doitRetirer && !$retire && ($manque = stock_manquant($refs)))
+        return "Plus de stock pour " . implode(', ', $manque) . " : ajoutez des pièces dans le Catalogue, ou annulez {$cmd['numero']}.";
+
     $avance = $avant !== 'annulee' && $etat !== 'annulee' && rang_etape($etat) > rang_etape($avant);
     $champs = ['etat = ?', 'maj_le = ?', 'par = ?'];
     $vals = [$etat, now(), $par];
@@ -90,8 +125,11 @@ function changer_etat(int $id, string $etat, string $par, ?string &$wa = null): 
         // on efface les dates des étapes suivantes : elles seront redatées quand on y repassera
         foreach (ETAPES as $i => $e) if ($i > rang_etape($etat)) $champs[] = DATE_ETAPE[$e] . ' = NULL';
     }
+    if ($doitRetirer !== $retire) { $champs[] = 'stock_retire = ?'; $vals[] = $doitRetirer ? 1 : 0; }
     $vals[] = $id;
     db()->prepare('UPDATE commandes SET ' . implode(', ', $champs) . ' WHERE id = ?')->execute($vals);
+    if ($doitRetirer && !$retire) bouger_stock($refs, -1, $par);
+    elseif (!$doitRetirer && $retire) bouger_stock($refs, +1, $par);
 
     // Historique, en mots simples
     $n = $cmd['numero']; $prix = fcfa((int)$cmd['prix']); $quoi = "{$cmd['produit']} · $prix";

@@ -4,6 +4,30 @@ require __DIR__ . '/inc/auth.php';
 // Une montre (ref=PF-…), un coffret (ref=CF-…) ou un coffret sur mesure (compose=PF-…,PF-…)
 $p = offre((string)($_GET['ref'] ?? ''), (string)($_GET['compose'] ?? ''));
 if (!$p) rediriger('index.php#collection');
+
+// Montre (ou montre du coffret) épuisée : on ne prend pas la commande
+if (!empty($p['epuise'])) {
+    $titre = 'Épuisée — Poignée de Fer';
+    require __DIR__ . '/inc/header.php';
+    $lesquelles = !empty($p['montres']) ? array_column(array_filter($p['montres'], fn($m) => $m['epuise']), 'court') : [];
+    ?>
+<main>
+  <div class="auth epuise-msg">
+    <h1>Victime de son succès</h1>
+    <p class="sub"><?= $lesquelles
+        ? 'Ce coffret n\'est plus disponible : ' . e(implode(', ', $lesquelles)) . (count($lesquelles) > 1 ? ' sont épuisées.' : ' est épuisée.')
+        : '« ' . e($p['nom']) . ' » vient d\'être vendue : il n\'en reste plus pour le moment.' ?></p>
+    <p class="sub">Écrivez-nous sur WhatsApp : nous pouvons peut-être la recommander, ou vous proposer un modèle proche.</p>
+    <div class="f">
+      <a class="btn gold" href="index.php#collection">Voir les autres montres</a>
+      <a class="btn ghost" href="<?= e(wa_lien('Bonjour ' . BOUTIQUE . ' 👋 La montre « ' . (!empty($p['montres']) ? $p['nom'] : $p['nom']) . ' » est épuisée sur le site. Pouvez-vous la recommander ?')) ?>" target="_blank" rel="noopener">Nous écrire sur WhatsApp</a>
+    </div>
+  </div>
+</main>
+<?php
+    require __DIR__ . '/inc/footer.php';
+    exit;
+}
 $cible = isset($p['compose']) ? 'compose=' . rawurlencode($p['compose']) : 'ref=' . rawurlencode($p['id']);
 
 $c = client();
@@ -14,8 +38,8 @@ $invite = isset($_GET['invite']);
 function creer_commande(array $p, ?array $c, string $tel, string $nom, string $quartier): ?string {
     if (trop_de_tentatives('cmd-ip:' . ip(), 30, 3600)) return null;          // anti-spam : 30 par heure maximum
     noter_tentative('cmd-ip:' . ip());
-    db()->prepare("INSERT INTO commandes (client_id, ref, produit, prix, etat, cree_le, maj_le, tel, nom_client, quartier_client) VALUES (?, ?, ?, ?, 'attente', ?, ?, ?, ?, ?)")
-        ->execute([$c['id'] ?? null, $p['id'], libelle_commande($p), $p['prix'], now(), now(), $tel, $nom ?: null, $quartier ?: null]);
+    db()->prepare("INSERT INTO commandes (client_id, ref, produit, prix, etat, cree_le, maj_le, tel, nom_client, quartier_client, montres) VALUES (?, ?, ?, ?, 'attente', ?, ?, ?, ?, ?, ?)")
+        ->execute([$c['id'] ?? null, $p['id'], libelle_commande($p), $p['prix'], now(), now(), $tel, $nom ?: null, $quartier ?: null, implode(',', refs_offre($p))]);
     $id = (int)db()->lastInsertId();
     $numero = numero_commande($id);
     db()->prepare('UPDATE commandes SET numero = ? WHERE id = ?')->execute([$numero, $id]);

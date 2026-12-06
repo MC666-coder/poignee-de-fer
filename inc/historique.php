@@ -41,6 +41,7 @@ const BILAN_ORDRE = [
     'valide' => ['validée', 'validées'], 'payee' => ['encaissée', 'encaissées'], 'traitement' => ['mise en traitement', 'mises en traitement'], 'expedition' => ['expédiée', 'expédiées'], 'terminee' => ['terminée', 'terminées'],
     'annulee' => ['annulée', 'annulées'], 'ajoutee' => ['montre ajoutée', 'montres ajoutées'], 'modifiee' => ['montre modifiée', 'montres modifiées'],
     'retiree' => ['montre retirée', 'montres retirées'], 'remise' => ['montre remise en ligne', 'montres remises en ligne'],
+    'epuisee' => ['montre épuisée', 'montres épuisées'], 'stock' => ['stock mis à jour', 'stocks mis à jour'],
 ];
 
 function filtre_type_sql(string $type): string {

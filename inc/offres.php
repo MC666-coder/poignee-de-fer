@@ -78,7 +78,7 @@ function montres_du_coffret(int $id): array {
 }
 
 function montre_resume(array $r): array {
-    return ['id' => $r['ref'], 'nom' => $r['nom'], 'court' => nom_court($r['nom']), 'cat' => $r['cat'], 'img' => $r['img'] ?: null, 'prix' => (int)$r['prix']];
+    return ['id' => $r['ref'], 'nom' => $r['nom'], 'court' => nom_court($r['nom']), 'cat' => $r['cat'], 'img' => $r['img'] ?: null, 'prix' => (int)$r['prix'], 'epuise' => (int)($r['stock'] ?? 1) <= 0];
 }
 
 // Une ligne « coffrets » -> le format de la page. null si moins de 2 montres en ligne.
@@ -90,13 +90,16 @@ function coffret_vers_page(array $c, bool $public = true): ?array {
         'id' => $c['ref'], 'type' => 'coffret', 'nom' => $c['nom'], 'theme' => $c['theme'], 'theme_label' => theme_lisible((string)$c['theme']),
         'desc' => (string)$c['description'], 'badge' => $c['badge'] ?: null, 'remise' => (int)$c['remise'],
         'montres' => $montres, 'prix_separes' => $separes, 'prix' => arrondi_prix($separes * (100 - (int)$c['remise']) / 100),
+        'epuise' => in_array(true, array_column($montres, 'epuise'), true),   // une montre épuisée = coffret indisponible
     ];
     return $public ? appliquer_promo($o, 'coffret') : $o;
 }
 
 function coffrets_actifs(): array {
     $l = [];
-    foreach (db()->query('SELECT * FROM coffrets WHERE actif = 1 ORDER BY cree_le DESC, id DESC') as $c) if ($o = coffret_vers_page($c)) $l[] = $o;
+    foreach (db()->query('SELECT * FROM coffrets WHERE actif = 1 ORDER BY cree_le DESC, id DESC') as $c)
+        if (($o = coffret_vers_page($c)) && (!$o['epuise'] || epuisees_visibles())) $l[] = $o;
+    usort($l, fn($a, $b) => $a['epuise'] <=> $b['epuise']);       // les coffrets disponibles d'abord
     return $l;
 }
 
@@ -125,6 +128,7 @@ function coffret_sur_mesure(array $refs): ?array {
         'id' => 'SUR-MESURE', 'type' => 'sur_mesure', 'nom' => 'Coffret sur mesure', 'theme_label' => 'Sur mesure',
         'remise' => $remise, 'montres' => $montres, 'prix_separes' => $separes, 'prix' => arrondi_prix($separes * (100 - $remise) / 100),
         'compose' => implode(',', $refs),
+        'epuise' => in_array(true, array_column($montres, 'epuise'), true),
     ];
 }
 
@@ -133,6 +137,11 @@ function libelle_commande(array $o): string {
     if (empty($o['montres'])) return mb_substr($o['nom'], 0, 255);
     $t = ($o['type'] === 'sur_mesure' ? 'Coffret sur mesure' : "Coffret « {$o['nom']} »") . ' : ' . implode(' + ', array_column($o['montres'], 'court'));
     return mb_strlen($t) > 255 ? mb_substr($t, 0, 254) . '…' : $t;
+}
+
+// Références des montres d'une offre (pour le stock) : ['PF-H-001'] ou celles du coffret
+function refs_offre(array $o): array {
+    return !empty($o['montres']) ? array_column($o['montres'], 'id') : [$o['id']];
 }
 
 // Ce que le client commande : une montre (PF-…), un coffret (CF-…) ou un coffret sur mesure (liste de montres)

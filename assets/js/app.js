@@ -73,7 +73,7 @@ document.querySelectorAll("table.stack").forEach(t => {
     const j = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5);
     return j >= 2 ? `Fin dans ${j} jours` : j === 1 ? "Fin demain" : h >= 1 ? `Fin dans ${h} h` : "Derniers instants";
   };
-  const badges = p => (p.promo ? `<span class="badge promo">${esc(p.promo.libelle)}</span>` : "")
+  const badges = p => p.epuise ? `<span class="badge epuise">${p.montres ? "Indisponible" : "Épuisée"}</span>` : (p.promo ? `<span class="badge promo">${esc(p.promo.libelle)}</span>` : "")
     + (p.badge && p.badge !== p.promo?.libelle ? `<span class="badge${p.promo ? " second" : ""}">${esc(p.badge)}</span>` : "");
   const prixHtml = (prix, avant) => `<span class="price">${fcfa(prix)}${avant && avant > prix ? `<s>${fcfa(avant)}</s>` : ""}</span>`;
 
@@ -81,22 +81,22 @@ document.querySelectorAll("table.stack").forEach(t => {
   const texteAjout = dedans => dedans ? `<span class="l">✓ Dans mon coffret</span><span class="s">✓ Coffret</span>` : `<span class="l">+ Mettre dans mon coffret</span><span class="s">+ Coffret</span>`;
   // opts.panier : affiche le bouton « + Mettre dans mon coffret » (collection publique uniquement)
   const carte = (p, i = 0, opts = {}) => `
-      <article class="card" style="transition-delay:${i*60}ms">
+      <article class="card${p.epuise ? " soldout" : ""}" style="transition-delay:${i*60}ms">
         <div class="pic${p.cat==="femme"?" f":""}">${badges(p)}${pic(p)}</div>
         <div class="info">
           <small>${label(p.cat)}</small>
           <h3>${esc(p.nom)}</h3>
           <p>${esc(p.desc)}</p>
-          ${p.promo && finPromo(p.promo.fin) ? `<em class="fin">${finPromo(p.promo.fin)}</em>` : ""}
+          ${p.promo && finPromo(p.promo.fin) && !p.epuise ? `<em class="fin">${finPromo(p.promo.fin)}</em>` : ""}
           <div class="row">${prixHtml(p.prix, p.prix_avant)}
-            <a class="choose" href="commander.php?ref=${encodeURIComponent(p.id)}">${waIcon}Choisir</a></div>
-          ${opts.panier ? `<button type="button" class="addbox${opts.dedans ? " on" : ""}" data-add="${esc(p.id)}" aria-pressed="${opts.dedans ? "true" : "false"}">${texteAjout(opts.dedans)}</button>` : ""}
+            ${p.epuise ? `<span class="choose off">Épuisée</span>` : `<a class="choose" href="commander.php?ref=${encodeURIComponent(p.id)}">${waIcon}Choisir</a>`}</div>
+          ${opts.panier && !p.epuise ? `<button type="button" class="addbox${opts.dedans ? " on" : ""}" data-add="${esc(p.id)}" aria-pressed="${opts.dedans ? "true" : "false"}">${texteAjout(opts.dedans)}</button>` : ""}
         </div>
       </article>`;
 
   const mosaique = montres => `<div class="mosa n${Math.max(1, Math.min(4, montres.length))}">${montres.slice(0, 4).map(m => m.img ? `<img src="${esc(src(m.img))}" alt="${esc(m.court)}" loading="lazy">` : `<span></span>`).join("")}</div>`;
   const carteCoffret = (o, i = 0) => `
-      <article class="card coffret" style="transition-delay:${i*60}ms">
+      <article class="card coffret${o.epuise ? " soldout" : ""}" style="transition-delay:${i*60}ms">
         <div class="pic">${badges(o)}${mosaique(o.montres)}<span class="nb">${o.montres.length} montres</span></div>
         <div class="info">
           <small>Coffret · ${esc(o.theme_label)}</small>
@@ -104,9 +104,9 @@ document.querySelectorAll("table.stack").forEach(t => {
           <ul class="lst">${o.montres.map(m => `<li>${esc(m.court)}</li>`).join("")}</ul>
           ${o.desc ? `<p>${esc(o.desc)}</p>` : ""}
           ${o.promo && finPromo(o.promo.fin) ? `<em class="fin">${finPromo(o.promo.fin)}</em>` : ""}
-          <span class="eco">Économie : ${fcfa(o.prix_separes - o.prix)}</span>
+          ${o.epuise ? `<span class="fin">Une montre de ce coffret est épuisée</span>` : `<span class="eco">Économie : ${fcfa(o.prix_separes - o.prix)}</span>`}
           <div class="row">${prixHtml(o.prix, o.prix_separes)}
-            <a class="choose" href="commander.php?ref=${encodeURIComponent(o.id)}">${waIcon}Choisir</a></div>
+            ${o.epuise ? `<span class="choose off">Indisponible</span>` : `<a class="choose" href="commander.php?ref=${encodeURIComponent(o.id)}">${waIcon}Choisir</a>`}</div>
         </div>
       </article>`;
   window.PF = {carte, carteCoffret, watch, pic};
@@ -127,7 +127,7 @@ if (grid && window.PRODUITS) {
   tray.className = "tray"; tray.id = "tray"; tray.hidden = true; tray.setAttribute("aria-live", "polite");
   document.body.appendChild(tray);
   function majTray() {
-    box = box.filter(id => P.some(p => p.id === id));        // une montre retirée du catalogue sort du coffret
+    box = box.filter(id => P.some(p => p.id === id && !p.epuise));   // une montre retirée ou épuisée sort du coffret
     sauver();
     if (!box.length) { tray.hidden = true; document.body.classList.remove("has-tray"); return; }
     const m = box.map(id => P.find(p => p.id === id));

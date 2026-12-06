@@ -52,6 +52,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $cat = (string)($_POST['cat'] ?? '');
     $desc = trim((string)($_POST['description'] ?? ''));
     $badge = trim((string)($_POST['badge'] ?? ''));
+    $stock = trim((string)($_POST['stock'] ?? '1'));
+    if (!preg_match('/^\d{1,4}$/', $stock)) $err[] = 'Indiquez le stock : le nombre de pièces disponibles (0 = épuisée).';
+    $stock = (int)$stock;
     if (mb_strlen($nom) < 2 || mb_strlen($nom) > 120) $err[] = 'Donnez un nom à la montre.';
     if ($prix < 100 || $prix > 100000000) $err[] = 'Indiquez un prix en FCFA.';
     if (!isset(CATEGORIES[$cat])) $err[] = 'Choisissez une catégorie : pour lui ou pour elle.';
@@ -80,16 +83,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     $moi = admin_moi()['identifiant'];
     if ($p) {
-        db()->prepare('UPDATE produits SET nom = ?, prix = ?, cat = ?, description = ?, badge = ?, img = ? WHERE id = ?')
-            ->execute([$nom, $prix, $cat, $desc ?: null, $badge ?: null, $img, $p['id']]);
+        db()->prepare('UPDATE produits SET nom = ?, prix = ?, cat = ?, description = ?, badge = ?, img = ?, stock = ? WHERE id = ?')
+            ->execute([$nom, $prix, $cat, $desc ?: null, $badge ?: null, $img, $stock, $p['id']]);
         $ref = $p['ref'];
         $msg = "« $nom » est mise à jour.";
         $diff = difference_produit($p, ['nom' => $nom, 'prix' => $prix, 'cat' => $cat, 'description' => $desc ?: null, 'badge' => $badge ?: null, 'img' => $img]);
+        if ((int)$p['stock'] !== $stock) $diff[] = "stock {$p['stock']} → $stock";
         if ($diff) journaliser($moi, 'catalogue', 'modifiee', $ref, "a modifié « $nom » : " . implode(', ', $diff));
     } else {
         $ref = nouvelle_ref();
-        db()->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$ref, $nom, $cat, $prix, $desc ?: null, $img, $badge ?: null, now()]);
+        db()->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, stock, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$ref, $nom, $cat, $prix, $desc ?: null, $img, $badge ?: null, $stock, now()]);
         $msg = "« $nom » est ajoutée à la collection, en première position.";
         journaliser($moi, 'catalogue', 'ajoutee', $ref, "a ajouté « $nom » au catalogue (" . CATEGORIES[$cat] . ' · ' . fcfa($prix) . ')');
     }
@@ -115,6 +119,7 @@ admin_haut('Catalogue', 'catalogue');
         <label>Nom de la montre <input name="nom" maxlength="120" placeholder="Seiko Presage Bleu"></label>
         <label>Prix (FCFA) <input name="prix" inputmode="numeric" placeholder="55000"></label>
       </div>
+      <label>Stock <span class="opt">(nombre de pièces disponibles ; 0 = épuisée)</span> <input name="stock" type="number" min="0" max="9999" inputmode="numeric" value="1" style="max-width:160px"></label>
       <div>
         <div style="font-size:14px;font-weight:500;margin-bottom:8px">Catégorie</div>
         <div class="cats">
@@ -148,6 +153,10 @@ admin_haut('Catalogue', 'catalogue');
 
 <div class="panel">
   <h2>Montres (<span id="pcount">0</span>)</h2>
+  <div class="stock-bar">
+    <span id="stock-resume" aria-live="polite"></span>
+    <label class="sans"><input type="checkbox" id="epuisees-vis" style="width:auto;min-height:0"> Laisser les montres épuisées visibles sur le site (mention « Épuisée »)</label>
+  </div>
   <div class="prods" id="plist"></div>
 </div>
 </div>

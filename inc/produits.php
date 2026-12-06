@@ -29,11 +29,15 @@ function produit_vers_page(array $r): array {
     return array_merge($style, [
         'id' => $r['ref'], 'nom' => $r['nom'], 'cat' => $r['cat'], 'prix' => (int)$r['prix'],
         'desc' => (string)$r['description'], 'img' => $r['img'] ?: null, 'badge' => $r['badge'] ?: null,
+        'epuise' => (int)($r['stock'] ?? 1) <= 0,
     ]);
 }
 
+// Les montres épuisées restent visibles (« Épuisée ») sauf si l'équipe choisit de les masquer (Admin → Catalogue)
+function epuisees_visibles(): bool { return reglage('epuisees_visibles') !== '0'; }
+
 function produits_actifs(): array {
-    $rows = db()->query('SELECT * FROM produits WHERE actif = 1 ORDER BY cree_le DESC, id DESC')->fetchAll();
+    $rows = db()->query('SELECT * FROM produits WHERE actif = 1' . (epuisees_visibles() ? '' : ' AND stock > 0') . ' ORDER BY stock <= 0, cree_le DESC, id DESC')->fetchAll();
     return array_map(fn($r) => appliquer_promo(produit_vers_page($r), 'produit'), $rows);
 }
 
@@ -51,10 +55,11 @@ function catalogue_admin(): array {
     foreach ($rows as $r) {
         $p = produit_vers_page($r);
         $p['actif'] = (int)$r['actif'];
+        $p['stock'] = (int)$r['stock'];
         $p['cat_label'] = CATEGORIES[$r['cat']] ?? $r['cat'];
         $list[] = $p;
     }
-    return ['produits' => $list, 'v' => md5(json_encode($list))];
+    return ['produits' => $list, 'epuisees_visibles' => epuisees_visibles(), 'v' => md5(json_encode($list) . (int)epuisees_visibles())];
 }
 
 // Montres en ligne pour le site + empreinte (la collection se met à jour toute seule)

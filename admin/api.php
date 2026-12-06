@@ -56,6 +56,28 @@ switch ($action) {
     case 'catalogue':
         repondre(catalogue_admin());
 
+    // Stock : +1 / -1 depuis la liste du catalogue
+    case 'stock':
+        if (!$post) break;
+        $st = db()->prepare('SELECT * FROM produits WHERE ref = ?');
+        $st->execute([(string)($_POST['ref'] ?? '')]);
+        $p = $st->fetch();
+        if (!$p) repondre(['err' => 'Montre introuvable.'] + catalogue_admin(), 400);
+        $n = max(0, min(9999, (int)$p['stock'] + ((int)($_POST['delta'] ?? 0) >= 0 ? 1 : -1)));
+        if ($n !== (int)$p['stock']) {
+            db()->prepare('UPDATE produits SET stock = ? WHERE id = ?')->execute([$n, $p['id']]);
+            journaliser($moi['identifiant'], 'catalogue', $n === 0 ? 'epuisee' : 'stock', $p['ref'], $n === 0 ? "a marqué « {$p['nom']} » épuisée (stock 0)" : "a mis le stock de « {$p['nom']} » à $n pièce" . ($n > 1 ? 's' : ''));
+        }
+        repondre(['ok' => true] + catalogue_admin());
+
+    // Montres épuisées : visibles avec « Épuisée » (1) ou masquées du site (0)
+    case 'reglage_epuisees':
+        if (!$post) break;
+        $vis = !empty($_POST['visibles']);
+        reglage('epuisees_visibles', $vis ? '1' : '0');
+        journaliser($moi['identifiant'], 'catalogue', 'modifiee', null, $vis ? 'affiche les montres épuisées sur le site (mention « Épuisée »)' : 'masque les montres épuisées sur le site');
+        repondre(['ok' => true] + catalogue_admin());
+
     case 'produit_actif':
         if (!$post) break;
         $st = db()->prepare('SELECT * FROM produits WHERE ref = ?');

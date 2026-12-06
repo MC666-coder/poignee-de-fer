@@ -246,11 +246,19 @@ if (app) {
   function afficherListe(c) {
     cat = c;
     $("pcount").textContent = c.produits.length;
+    // Résumé du stock et réglage « montres épuisées visibles »
+    const enLigne = c.produits.filter(p => p.actif), ep = enLigne.filter(p => p.stock <= 0).length, der = enLigne.filter(p => p.stock === 1).length;
+    $("stock-resume").innerHTML = ep ? `<b class="st-ep">${ep} épuisée${ep > 1 ? "s" : ""}</b>` : `<b class="st-ok">Aucune montre épuisée</b>`;
+    $("stock-resume").innerHTML += der ? ` · ${der} dernière${der > 1 ? "s" : ""} pièce${der > 1 ? "s" : ""}` : "";
+    $("epuisees-vis").checked = c.epuisees_visibles !== false;
     list.innerHTML = c.produits.map(p => `
       <div class="prow${p.actif ? "" : " off"}" data-ref="${esc(p.id)}">
         <div class="th">${PF.pic(p)}</div>
         <div><b>${esc(p.nom)}${p.actif ? "" : '<span class="pill">Retirée</span>'}</b>
-          <small>${esc(p.cat_label)} · ${fcfa(p.prix)} · ${esc(p.id)}</small></div>
+          <small>${esc(p.cat_label)} · ${fcfa(p.prix)} · ${esc(p.id)}</small>
+          <span class="stk"><button class="sbtn mini" data-a="moins" aria-label="Retirer une pièce" ${p.stock <= 0 ? "disabled" : ""}>−</button>
+            <em class="${p.stock <= 0 ? "st-ep" : p.stock === 1 ? "st-der" : "st-ok"}">${p.stock <= 0 ? "Épuisée" : p.stock === 1 ? "Dernière pièce" : p.stock + " en stock"}</em>
+            <button class="sbtn mini" data-a="plus" aria-label="Ajouter une pièce">+</button></span></div>
         <div class="acts">
           <button class="sbtn" data-a="modifier">Modifier</button>
           ${p.actif ? `<button class="sbtn" data-a="retirer">Retirer du catalogue</button>`
@@ -262,6 +270,12 @@ if (app) {
     const b = ev.target.closest("button[data-a]"); if (!b) return;
     const row = b.closest(".prow"), ref = row.dataset.ref, p = cat.produits.find(x => x.id === ref);
     if (b.dataset.a === "modifier") return remplir(p);
+    if (b.dataset.a === "plus" || b.dataset.a === "moins") {
+      row.classList.add("busy");
+      const r = await api("stock", {ref, delta: b.dataset.a === "plus" ? 1 : -1});
+      if (r.err) toast(esc(r.err), "err");
+      return afficherListe(r);
+    }
     if (b.dataset.a === "supprimer" && !confirmer(b, "Confirmer la suppression")) return;
     row.classList.add("busy");
     const r = b.dataset.a === "supprimer" ? await api("produit_supprimer", {ref}) : await api("produit_actif", {ref, actif: b.dataset.a === "remettre" ? 1 : 0});
@@ -294,7 +308,7 @@ if (app) {
     photo = p ? p.img : null;
     styleEdit = p && !p.img ? (({caseC, dial, strap, hand, small, links, square, chrono, duo}) => ({caseC, dial, strap, hand, small, links, square, chrono, duo}))(p) : null;
     if (p) {
-      form.nom.value = p.nom; form.prix.value = p.prix; form.description.value = p.desc || ""; form.badge.value = p.badge || "";
+      form.nom.value = p.nom; form.prix.value = p.prix; form.description.value = p.desc || ""; form.badge.value = p.badge || ""; form.stock.value = p.stock ?? 1;
       form.querySelector(`input[name=cat][value="${p.cat}"]`).checked = true;
       form.scrollIntoView({behavior: "smooth", block: "start"});
     }
@@ -323,6 +337,11 @@ if (app) {
     } finally { btn.disabled = false; if (btn.textContent === "Enregistrement…") btn.textContent = txt; }
   });
 
+  $("epuisees-vis").addEventListener("change", async e => {
+    const r = await api("reglage_epuisees", {visibles: e.target.checked ? 1 : 0});
+    toast(e.target.checked ? "Les montres épuisées restent visibles sur le site, avec la mention « Épuisée »." : "Les montres épuisées sont masquées du site.", "ok");
+    afficherListe(r);
+  });
   afficherListe(cat);
   remplir(null);
   window.PF_rafraichir = async () => { try { afficherListe(await api("catalogue")); } catch (e) {} };
@@ -339,7 +358,7 @@ if (feed) {
   const list = document.getElementById("flist"), more = document.getElementById("fmore");
   const btn = document.getElementById("feedbtn"), badge = document.getElementById("feedn");
   const COUL = {valide: "#f0c9a4", restauree: "#f0c9a4", payee: "#ffd08a", traitement: "#c8a6ff", tel: "#25d366", expedition: "#a9c4ff", terminee: "#7be0a4", annulee: "#ff8a7a",
-    retour: "#c9b8a4", ajoutee: "#c8a6ff", modifiee: "#d9d2e2", retiree: "#ffb37a", remise: "#7be0a4", supprimee: "#ff8a7a"};
+    retour: "#c9b8a4", ajoutee: "#c8a6ff", modifiee: "#d9d2e2", retiree: "#ffb37a", remise: "#7be0a4", supprimee: "#ff8a7a", epuisee: "#ff8a7a", stock: "#f0c9a4"};
   const JOURS = ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."];
   const MOIS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
   let mode = "24h", type = "", moi = "", top = 0, gv = "", groupes = [];
