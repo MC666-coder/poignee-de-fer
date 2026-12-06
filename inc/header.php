@@ -23,7 +23,8 @@ $base = $accueil ? '' : 'index.php';
 
 <?php if (!empty($_SESSION['admin'])): ?>
   <?php // Réservé à l'équipe : visible seulement quand un admin est connecté ?>
-  <a class="back-admin" href="admin/<?= isset($_GET['depuis']) && $_GET['depuis'] === 'catalogue' ? 'catalogue.php' : '' ?>">← Retour à l'admin</a>
+  <?php $retourAdmin = ['catalogue' => 'catalogue.php', 'coffrets' => 'coffrets.php', 'promotions' => 'promotions.php'][$_GET['depuis'] ?? ''] ?? ''; ?>
+  <a class="back-admin" href="admin/<?= $retourAdmin ?>">← Retour à l'admin</a>
 <?php elseif (!$accueil): ?>
   <?php // Visiteurs : simple retour à la page précédente (placé en haut de la page par app.js), aucun lien vers l'admin ?>
   <a class="back-page" href="index.php" data-retour><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>Retour</a>

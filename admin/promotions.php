@@ -77,7 +77,7 @@ admin_haut('Promotions', 'promotions');
 ?>
 <div class="head">
   <div><h1 class="t">Promotions</h1><p class="lead" style="margin:0">Une réduction sur une montre ou un coffret, avec des dates si vous voulez : elle démarre et s'arrête toute seule. L'ancien prix apparaît barré sur le site.</p></div>
-  <a class="sbtn" href="../index.php#collection">Voir sur le site ↗</a>
+  <a class="sbtn" href="../index.php?depuis=promotions#promos">Voir les promos sur le site ↗</a>
 </div>
 <?php if ($flash): ?><div class="msg <?= $flash[0] ?>"><?= e($flash[1]) ?></div><?php endif; ?>
 <?php foreach ($err as $m): ?><div class="msg err"><?= e($m) ?></div><?php endforeach; ?>

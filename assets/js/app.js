@@ -178,7 +178,20 @@ if (grid && window.PRODUITS) {
   document.querySelectorAll("[data-go]").forEach(a => a.addEventListener("click", () => setFilter(a.dataset.go)));
   const sort = document.getElementById("sort");
   if (sort) sort.addEventListener("change", e => { tri = e.target.value; render(); });
-  render(); majTray();
+  // Lien direct vers un filtre : index.php#coffrets, #promos, #homme, #femme (ex. bouton de l'admin)
+  const ouvrirFiltre = () => {
+    const f = location.hash.slice(1);
+    if (!["coffrets", "promos", "homme", "femme"].includes(f)) return false;
+    setFilter(f);
+    const col = document.getElementById("collection");
+    const aller = () => col && scrollTo({top: col.getBoundingClientRect().top + scrollY - 70, behavior: "instant"});
+    aller(); setTimeout(aller, 150);
+    if (document.readyState !== "complete") addEventListener("load", aller, {once: true});
+    return true;
+  };
+  if (!ouvrirFiltre()) render();
+  addEventListener("hashchange", ouvrirFiltre);
+  majTray();
   // Collection en direct : une montre, un coffret ou une promo ajouté(e) ou retiré(e) dans l'admin apparaît / disparaît tout(e) seul(e)
   setInterval(async () => {
     if (document.hidden) return;

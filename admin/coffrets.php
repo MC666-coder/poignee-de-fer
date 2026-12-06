@@ -103,7 +103,7 @@ admin_haut('Coffrets', 'coffrets');
 ?>
 <div class="head">
   <div><h1 class="t">Coffrets</h1><p class="lead" style="margin:0">Réunissez 2 montres ou plus du catalogue dans un coffret cadeau. Prix = les montres additionnées, moins la remise du coffret.</p></div>
-  <a class="sbtn" href="../index.php#collection">Voir sur le site ↗</a>
+  <a class="sbtn" href="../index.php?depuis=coffrets#coffrets">Voir les coffrets sur le site ↗</a>
 </div>
 <?php if ($flash): ?><div class="msg <?= $flash[0] ?>"><?= e($flash[1]) ?></div><?php endif; ?>
 <?php foreach ($err as $m): ?><div class="msg err"><?= e($m) ?></div><?php endforeach; ?>
