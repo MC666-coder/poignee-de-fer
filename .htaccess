@@ -14,6 +14,9 @@ ServerSignature Off
 # Dossiers cachés (.git, .vscode…) : leurs fichiers ne commencent pas par un point, on bloque donc le chemin entier
 RedirectMatch 404 /\.[^/]+/
 
+# Documents internes (fiches PDF, catalogue, sources) : jamais servis par le site
+RedirectMatch 404 /partage(/|$)
+
 # Taille maximale d'un envoi (photos du catalogue) : 10 Mo
 LimitRequestBody 10485760
 
