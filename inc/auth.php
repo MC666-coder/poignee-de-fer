@@ -7,6 +7,10 @@ require_once __DIR__ . '/commandes.php';
 require_once __DIR__ . '/whatsapp.php';
 require_once __DIR__ . '/historique.php';
 require_once __DIR__ . '/push.php';
+require_once __DIR__ . '/sauvegarde.php';
+
+// Sauvegarde automatique de la base (une fois par 24 h), faite après la page pour ne pas ralentir la visite
+if (PHP_SAPI !== 'cli' && random_int(1, 10) === 1) register_shutdown_function('sauvegarde_auto');
 
 function e(?string $s): string { return htmlspecialchars((string)$s, ENT_QUOTES, 'UTF-8'); }
 

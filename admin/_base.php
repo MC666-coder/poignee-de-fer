@@ -192,6 +192,7 @@ function admin_haut(string $titre, string $actif = ''): void {
     <a href="promotions.php" class="<?= $actif === 'promotions' ? 'on' : '' ?>">Promotions</a>
     <a href="application.php" class="<?= $actif === 'application' ? 'on' : '' ?>">Application</a>
     <a href="whatsapp.php" class="<?= $actif === 'whatsapp' ? 'on' : '' ?>">WhatsApp</a>
+    <a href="sauvegardes.php" class="<?= $actif === 'sauvegardes' ? 'on' : '' ?>">Sauvegardes</a>
     <a href="securite.php" class="<?= $actif === 'securite' ? 'on' : '' ?>">Sécurité<?php if (!$moi['totp_actif'] && double_auth_requise($moi)): ?> <span class="dot"></span><?php endif; ?></a>
     <a href="../index.php">Voir le site ↗</a>
   </nav>
