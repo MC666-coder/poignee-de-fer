@@ -9,7 +9,8 @@
 
 require_once __DIR__ . '/sms.php';      // url_site() : adresse du site pour le lien
 
-const WA_MOT_CLE_MDP = 'MOT DE PASSE';
+// Message à envoyer au +241 (majuscules, minuscules et accents indifférents)
+const WA_MOT_CLE_MDP = 'Changer mot de passe';
 
 // Le webhook est-il configuré (clé secrète Meta renseignée) ?
 function wa_entrant_pret(): bool { return WA_APP_SECRET !== '' && WA_CLOUD_TOKEN !== '' && WA_CLOUD_PHONE_ID !== ''; }
@@ -20,10 +21,12 @@ function wa_signature_ok(string $corps, string $entete, string $secret = WA_APP_
     return hash_equals('sha256=' . hash_hmac('sha256', $corps, $secret), $entete);
 }
 
-// « Mot de passe », « mot-de-passe », « MDP », « mot de passe oublié »… -> vrai
+// « Changer mot de passe », « CHANGER MOT DE PASSE », « changer mon mot de passe », « Changer le mot-de-passe »… -> vrai
+// Il faut « changer » ET « mot de passe » : un simple « mot de passe » dans une phrase ne suffit pas.
 function wa_demande_mdp(string $texte): bool {
-    $t = strtolower(trim(preg_replace('/[^a-z0-9]+/i', ' ', iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $texte) ?: $texte)));
-    return $t === 'mdp' || str_contains($t, 'mot de passe') || str_contains($t, 'motdepasse') || str_contains($t, 'password');
+    $t = strtr(mb_strtolower($texte, 'UTF-8'), ['à'=>'a','â'=>'a','ä'=>'a','é'=>'e','è'=>'e','ê'=>'e','ë'=>'e','î'=>'i','ï'=>'i','ô'=>'o','ö'=>'o','ù'=>'u','û'=>'u','ü'=>'u','ç'=>'c']);
+    $t = trim(preg_replace('/[^a-z0-9]+/', ' ', $t));
+    return (bool)preg_match('/\bchanger\b( (mon|le|de|mes))? mot de passe\b/', $t);
 }
 
 // Message libre (le client nous a écrit il y a moins de 24 h : autorisé et gratuit)
