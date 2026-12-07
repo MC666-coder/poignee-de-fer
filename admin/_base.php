@@ -70,27 +70,20 @@ function mail_connexion(array $a): void {
     $appareil = appareil_lisible((string)($_SERVER['HTTP_USER_AGENT'] ?? ''));
     $ip = ip();
     $lien = url_site() ? url_site() . '/admin/oublie.php' : 'la page « Mot de passe oublié » de l\'espace admin';
-    $sujet = 'Nouvelle connexion à votre espace admin ' . BOUTIQUE;
-    $texte = "Bonjour {$a['identifiant']},\n\nUne connexion à l'espace admin de " . BOUTIQUE . " vient d'avoir lieu avec votre compte.\n\n"
+    $nom = $a['identifiant'];
+    $sujet = 'Nouvelle connexion à votre espace admin — ' . BOUTIQUE;
+    $texte = "Bonjour $nom,\n\nPetit message de sécurité : une connexion à votre espace admin " . BOUTIQUE . " vient d'avoir lieu.\n\n"
         . "Date et heure : $quand\nAppareil : $appareil\nAdresse IP : $ip\n\n"
-        . "Si c'est bien vous, vous n'avez rien à faire.\nCe n'est pas vous ? Changez tout de suite votre mot de passe : $lien\net prévenez votre associé.\n\n— Message automatique de sécurité · " . BOUTIQUE;
-    $h = fn($x) => htmlspecialchars($x, ENT_QUOTES, 'UTF-8');
-    $ligne = fn($l, $v) => '<tr><td style="padding:9px 0;border-bottom:1px solid #eee6da;color:#6b6575;font-size:14px">' . $l . '</td><td style="padding:9px 0;border-bottom:1px solid #eee6da;text-align:right;font-weight:600;font-size:14px;color:#1c1b22">' . $h($v) . '</td></tr>';
-    $html = '<!DOCTYPE html><html lang="fr"><body style="margin:0;padding:0;background:#f4f1ec;font-family:Helvetica,Arial,sans-serif">'
-        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ec;padding:28px 12px"><tr><td align="center">'
-        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:12px;overflow:hidden">'
-        . '<tr><td style="background:#0b1224;padding:20px 28px;color:#f0c9a4;font-family:Georgia,serif;font-size:17px;letter-spacing:4px">POIGNÉE DE FER</td></tr>'
-        . '<tr><td style="padding:26px 28px 8px;color:#1c1b22">'
-        . '<h1 style="margin:0 0 12px;font-family:Georgia,serif;font-weight:normal;font-size:22px;color:#0b1224">Nouvelle connexion à votre espace admin</h1>'
-        . '<p style="margin:0 0 18px;font-size:15px;line-height:1.55">Bonjour ' . $h($a['identifiant']) . ', une connexion à l\'espace admin de ' . BOUTIQUE . ' vient d\'avoir lieu avec votre compte.</p>'
+        . "C'est bien vous ? Tout va bien, vous n'avez rien à faire.\n"
+        . "Ce n'est pas vous ? Changez tout de suite votre mot de passe : $lien\net prévenez votre associé.\n\nÀ très vite,\nL'équipe " . BOUTIQUE;
+    $ligne = fn($l, $v) => '<tr><td style="padding:10px 0;border-bottom:1px solid #f0e6da;color:#7a6a5c;font-size:14px">' . $l . '</td><td style="padding:10px 0;border-bottom:1px solid #f0e6da;text-align:right;font-weight:600;font-size:14px;color:#22160f">' . mail_h($v) . '</td></tr>';
+    $html = mail_gabarit('Nouvelle connexion à votre espace admin',
+        '<p style="margin:0 0 12px">Bonjour <strong>' . mail_h($nom) . '</strong>,</p>'
+        . '<p style="margin:0 0 14px">Petit message de sécurité : une connexion à votre espace admin ' . mail_h(BOUTIQUE) . ' vient d\'avoir lieu.</p>'
         . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0">' . $ligne('Date et heure', $quand) . $ligne('Appareil', $appareil) . $ligne('Adresse IP', $ip) . '</table>'
-        . '<p style="margin:18px 0 0;font-size:14px;color:#3b3846">Si c\'est bien vous, vous n\'avez rien à faire.</p>'
-        . '</td></tr>'
-        . '<tr><td style="padding:16px 28px 26px"><div style="background:#fdf1ef;border-left:4px solid #e8443a;border-radius:6px;padding:12px 14px;font-size:14px;line-height:1.5;color:#1c1b22">'
-        . '<strong>Ce n\'est pas vous ?</strong> Changez tout de suite votre mot de passe et prévenez votre associé.<br>'
-        . (url_site() ? '<a href="' . $h($lien) . '" style="display:inline-block;margin-top:10px;background:#0b1224;color:#f0c9a4;text-decoration:none;padding:10px 16px;border-radius:999px;font-weight:600;font-size:14px">Changer mon mot de passe</a>' : '') . '</div></td></tr>'
-        . '<tr><td style="background:#faf7f2;padding:14px 28px;color:#8a8494;font-size:12px">Message automatique de sécurité · ' . BOUTIQUE . ' · Libreville</td></tr>'
-        . '</table></td></tr></table></body></html>';
+        . '<p style="margin:16px 0 0">C\'est bien vous ? Tout va bien, vous n\'avez rien à faire.</p>'
+        . mail_alerte('<strong>Ce n\'est pas vous ?</strong> Changez tout de suite votre mot de passe et prévenez votre associé.'
+            . (url_site() ? '<br><a href="' . mail_h($lien) . '" style="display:inline-block;margin-top:10px;background:#22160f;color:#f0c08e;text-decoration:none;padding:9px 16px;border-radius:999px;font-weight:600;font-size:14px">Changer mon mot de passe</a>' : '')));
     envoyer_mail($a['email'], $sujet, $texte, $html);
 }
 

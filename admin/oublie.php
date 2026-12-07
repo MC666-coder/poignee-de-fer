@@ -20,8 +20,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             db()->prepare('INSERT INTO admin_reinit (admin_id, jeton, expire_le, cree_le) VALUES (?, ?, ?, ?)')
                 ->execute([$a['id'], hash('sha256', $jeton), date('Y-m-d H:i:s', time() + 1800), now()]);
             $lien = url_site() . '/admin/reinitialiser.php?t=' . $jeton;
-            $ok = envoyer_mail($a['email'], 'Réinitialiser votre mot de passe admin',
-                "Bonjour {$a['identifiant']},\n\nPour choisir un nouveau mot de passe pour l'espace admin " . BOUTIQUE . ", ouvrez ce lien (valable 30 minutes) :\n\n$lien\n\nSi vous n'avez rien demandé, ignorez cet e-mail.");
+            $nom = $a['identifiant'];
+            $texte = "Bonjour $nom,\n\nIl semble que vous ayez oublié le mot de passe de votre espace admin " . BOUTIQUE . ". Pas d'inquiétude, ça arrive à tout le monde !\n\n"
+                . "Pour en choisir un nouveau, ouvrez ce lien (valable 30 minutes, une seule fois) :\n$lien\n\n"
+                . "Vous n'avez rien demandé ? Ignorez simplement cet e-mail : votre mot de passe actuel reste valable. Si cela se reproduit, prévenez votre associé.\n\n"
+                . "À très vite,\nL'équipe " . BOUTIQUE;
+            $html = mail_gabarit('Mot de passe oublié ?',
+                '<p style="margin:0 0 12px">Bonjour <strong>' . mail_h($nom) . '</strong>,</p>'
+                . '<p style="margin:0 0 12px">Il semble que vous ayez oublié le mot de passe de votre espace admin ' . mail_h(BOUTIQUE) . '. Pas d\'inquiétude, ça arrive à tout le monde !</p>'
+                . '<p style="margin:0">Pour en choisir un nouveau, il suffit de cliquer sur le bouton ci-dessous :</p>'
+                . mail_bouton('Choisir un nouveau mot de passe', $lien)
+                . mail_note('Ce lien est valable <strong>30 minutes</strong> et ne fonctionne qu\'une seule fois. Si le bouton ne marche pas, copiez cette adresse dans votre navigateur :<br><span style="word-break:break-all;color:#a8692f">' . mail_h($lien) . '</span>')
+                . mail_alerte('<strong>Vous n\'avez rien demandé ?</strong> Ignorez simplement cet e-mail : votre mot de passe actuel reste valable. Si cela se reproduit, prévenez votre associé.'));
+            $ok = envoyer_mail($a['email'], 'Mot de passe oublié ? Choisissez-en un nouveau — ' . BOUTIQUE, $texte, $html);
             // même réponse que l'adresse existe ou non : on ne révèle pas quels e-mails sont des comptes admin
             if (!$ok) error_log("Mot de passe admin oublié : l'e-mail n'a pas pu partir (réglages Gmail ?).");
         }

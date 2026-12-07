@@ -91,3 +91,39 @@ function smtp_envoyer(string $a, string $sujet, string $texte, ?string $html): b
     fclose($s);
     return $ok;
 }
+
+// ---------- mise en page commune des e-mails (couleurs du site : chocolat et or) ----------
+function mail_h(string $s): string { return htmlspecialchars($s, ENT_QUOTES, 'UTF-8'); }
+
+// Bouton (lien) au centre de l'e-mail
+function mail_bouton(string $texte, string $url): string {
+    return '<p style="margin:22px 0;text-align:center"><a href="' . mail_h($url) . '" style="display:inline-block;background:#b8783f;background-image:linear-gradient(135deg,#f0c08e,#b8783f);color:#24140a;text-decoration:none;padding:13px 26px;border-radius:999px;font-weight:700;font-size:15px">' . mail_h($texte) . '</a></p>';
+}
+
+// Encadré d'avertissement (rouge doux)
+function mail_alerte(string $html): string {
+    return '<div style="margin:18px 0 4px;background:#fdf1ef;border-left:4px solid #c0392b;border-radius:6px;padding:12px 14px;font-size:14px;line-height:1.55;color:#3a2418">' . $html . '</div>';
+}
+
+// Petite note grise
+function mail_note(string $html): string {
+    return '<p style="margin:14px 0 0;font-size:13px;line-height:1.55;color:#7a6a5c">' . $html . '</p>';
+}
+
+// E-mail complet : en-tête « POIGNÉE DE FER », titre, contenu, pied de page
+function mail_gabarit(string $titre, string $contenu): string {
+    return '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+        . '<body style="margin:0;padding:0;background:#f4efe8;font-family:Helvetica,Arial,sans-serif">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4efe8;padding:28px 12px"><tr><td align="center">'
+        . '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px;background:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #eadfd2">'
+        . '<tr><td style="background:#22160f;padding:22px 30px;text-align:center"><span style="color:#f0c08e;font-family:Georgia,serif;font-size:18px;letter-spacing:5px">POIGNÉE DE FER</span><br>'
+        . '<span style="color:#c9b39e;font-size:12px;letter-spacing:1px">Montres · Libreville</span></td></tr>'
+        . '<tr><td style="padding:28px 30px 10px;color:#2a1d14;font-size:15px;line-height:1.6">'
+        . '<h1 style="margin:0 0 14px;font-family:Georgia,serif;font-weight:normal;font-size:23px;line-height:1.3;color:#22160f">' . mail_h($titre) . '</h1>'
+        . $contenu
+        . '</td></tr>'
+        . '<tr><td style="padding:18px 30px 24px"><p style="margin:0;font-size:14px;color:#2a1d14">À très vite,<br><strong>L\'équipe ' . mail_h(BOUTIQUE) . '</strong></p></td></tr>'
+        . '<tr><td style="background:#faf6f0;padding:14px 30px;color:#9a8a7c;font-size:12px;line-height:1.5;text-align:center">'
+        . 'Message automatique de sécurité · ' . mail_h(BOUTIQUE) . ' · Libreville<br>Merci de ne pas répondre à cet e-mail.</td></tr>'
+        . '</table></td></tr></table></body></html>';
+}

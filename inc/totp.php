@@ -87,14 +87,18 @@ function envoyer_code_mail(array $a): bool {
     db()->prepare('UPDATE admin_codes SET utilise = 1 WHERE admin_id = ?')->execute([$a['id']]);
     db()->prepare('INSERT INTO admin_codes (admin_id, code, expire_le, essais, utilise, cree_le) VALUES (?, ?, ?, 0, 0, ?)')
         ->execute([$a['id'], hash('sha256', 'pf-code|' . $a['id'] . '|' . $code), date('Y-m-d H:i:s', time() + 600), now()]);
-    $texte = "Bonjour {$a['identifiant']},\n\nVotre code de connexion à l'espace admin " . BOUTIQUE . " :\n\n    $code\n\nIl est valable 10 minutes. Ne le communiquez à personne : l'équipe ne vous le demandera jamais.\n"
-        . "Vous n'avez pas essayé de vous connecter ? Quelqu'un connaît votre mot de passe : changez-le tout de suite et prévenez votre associé.";
-    $html = '<div style="font-family:Helvetica,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;background:#fff;color:#1c1b22">'
-        . '<p style="letter-spacing:4px;color:#a8692f;font-family:Georgia,serif">POIGNÉE DE FER</p>'
-        . '<p>Bonjour ' . htmlspecialchars($a['identifiant']) . ', voici votre code de connexion à l\'espace admin :</p>'
-        . '<p style="font:700 34px/1.2 Consolas,monospace;letter-spacing:8px;background:#f6efe6;border-radius:10px;padding:16px;text-align:center">' . $code . '</p>'
-        . '<p style="font-size:14px;color:#55505e">Valable 10 minutes. Ne le communiquez à personne.<br>Ce n\'est pas vous ? Changez votre mot de passe tout de suite et prévenez votre associé.</p></div>';
-    return envoyer_mail($a['email'], 'Votre code de connexion : ' . $code, $texte, $html);
+    $nom = $a['identifiant'];
+    $texte = "Bonjour $nom,\n\nVous êtes en train de vous connecter à votre espace admin " . BOUTIQUE . ". Voici votre code de connexion :\n\n    $code\n\n"
+        . "Il est valable 10 minutes. Ne le communiquez à personne : l'équipe ne vous le demandera jamais.\n\n"
+        . "Ce n'est pas vous ? Quelqu'un connaît votre mot de passe : changez-le tout de suite et prévenez votre associé.\n\n"
+        . "À très vite,\nL'équipe " . BOUTIQUE;
+    $html = mail_gabarit('Votre code de connexion',
+        '<p style="margin:0 0 12px">Bonjour <strong>' . mail_h($nom) . '</strong>,</p>'
+        . '<p style="margin:0">Vous êtes en train de vous connecter à votre espace admin ' . mail_h(BOUTIQUE) . '. Voici votre code :</p>'
+        . '<p style="margin:20px 0;font:700 36px/1.2 Consolas,Menlo,monospace;letter-spacing:10px;color:#22160f;background:#f8f0e5;border:1px solid #ead8c2;border-radius:12px;padding:18px;text-align:center">' . $code . '</p>'
+        . mail_note('Il est valable <strong>10 minutes</strong>. Ne le communiquez à personne : l\'équipe ne vous le demandera jamais.')
+        . mail_alerte('<strong>Ce n\'est pas vous ?</strong> Quelqu\'un connaît votre mot de passe. Changez-le tout de suite et prévenez votre associé.'));
+    return envoyer_mail($a['email'], 'Votre code de connexion : ' . $code . ' — ' . BOUTIQUE, $texte, $html);
 }
 function verifier_code_mail(int $adminId, string $code): bool {
     $st = db()->prepare('SELECT * FROM admin_codes WHERE admin_id = ? AND utilise = 0 AND expire_le > ? ORDER BY id DESC LIMIT 1');
