@@ -1,4 +1,7 @@
 <?php
+// textbee est-il prêt à envoyer de vrais SMS ? (mode textbee + clé et appareil renseignés dans inc/secrets.php)
+function sms_pret(): bool { return SMS_MODE === 'textbee' && TEXTBEE_API_KEY !== '' && TEXTBEE_DEVICE_ID !== '' && function_exists('curl_init'); }
+
 // Envoi de SMS. Renvoie true si le SMS est parti (ou en mode test).
 function envoyer_sms(string $telephone, string $texte): bool {
     if (SMS_MODE === 'test') {

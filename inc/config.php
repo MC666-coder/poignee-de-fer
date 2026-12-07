@@ -59,7 +59,7 @@ define('MISE_EN_LIGNE', (bool)secret_conf($SECRETS, 'MISE_EN_LIGNE', false));
 // 1. Créez un compte sur https://textbee.dev   2. Installez l'appli textbee sur le téléphone Android
 // 3. Recopiez la clé API et l'identifiant de l'appareil dans inc/secrets.php, puis mettez SMS_MODE = 'textbee'.
 // 'test' : aucun SMS n'est envoyé, le lien s'affiche à l'écran (pour essayer en local).
-const SMS_MODE = 'test';            // 'test' ou 'textbee'
+const SMS_MODE = 'textbee';         // 'test' ou 'textbee' (tant que la clé est vide dans secrets.php, rien ne part)
 define('TEXTBEE_API_KEY', secret_conf($SECRETS, 'TEXTBEE_API_KEY', ''));
 define('TEXTBEE_DEVICE_ID', secret_conf($SECRETS, 'TEXTBEE_DEVICE_ID', ''));
 

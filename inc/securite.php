@@ -38,7 +38,7 @@ function reglages_a_corriger(): array {
     if (en_local()) return [];
     $l = [];
     if (!SITE_URL) $l[] = "SITE_URL est vide dans inc/secrets.php : mettez l'adresse officielle du site (ex. https://poigneedefer.com). Sans elle, aucun lien « mot de passe oublié » n'est envoyé.";
-    if (SMS_MODE === 'test' && !wa_code_pret()) $l[] = "Mot de passe oublié des clients : le modèle WhatsApp « " . WA_MODELE_CODE . " » n'est pas encore validé par Meta (Admin → WhatsApp), et aucun SMS n'est réglé : les clients ne peuvent pas récupérer leur mot de passe.";
+    if (!wa_code_pret() && !(SMS_MODE === 'textbee' && TEXTBEE_API_KEY !== '' && TEXTBEE_DEVICE_ID !== '')) $l[] = "Mot de passe oublié des clients : le modèle WhatsApp « " . WA_MODELE_CODE . " » n'est pas encore validé par Meta (Admin → WhatsApp), et aucun SMS n'est réglé : les clients ne peuvent pas récupérer leur mot de passe.";
     if (MAIL_MODE === 'test') $l[] = "MAIL_MODE est encore en « test » : les e-mails admin (mot de passe oublié, alertes de connexion) ne partent pas. Configurez l'envoi SMTP (Gmail ou e-mail de l'hébergeur) dans inc/config.php.";
     if (DB_DRIVER === 'mysql' && (DB_USER === 'root' || DB_PASS === '')) $l[] = "La base de données utilise « root » ou un mot de passe vide : créez un utilisateur MySQL dédié avec un mot de passe solide.";
     return $l;

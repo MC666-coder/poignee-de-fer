@@ -37,7 +37,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'deman
                 db()->prepare('INSERT INTO reinitialisations (client_id, jeton, expire_le, cree_le, code_hash, essais) VALUES (?, ?, ?, ?, ?, 0)')
                     ->execute([$c['id'], hash('sha256', $jeton), date('Y-m-d H:i:s', time() + WA_CODE_MINUTES * 60), now(), password_hash($code, PASSWORD_DEFAULT)]);
                 $parti = wa_envoyer_code($c['telephone'], $code);
-                if (!$parti && SMS_MODE === 'textbee') $parti = envoyer_sms($c['telephone'], BOUTIQUE . " : votre code est $code (valable " . WA_CODE_MINUTES . " min). Ne le donnez à personne.");
+                // SMS sans accents : il tient en 1 seul SMS (un accent fait passer la limite de 160 à 70 caractères)
+                if (!$parti && sms_pret()) $parti = envoyer_sms($c['telephone'], "Poignee de Fer : votre code est $code (valable " . WA_CODE_MINUTES . " min). Ne le donnez a personne.");
                 if (!$parti && en_local()) $_SESSION['code_test'] = $code;      // sur ton PC uniquement : le code s'affiche à l'écran
                 if (!$parti && !en_local()) error_log('Mot de passe oublié : aucun moyen d\'envoyer le code (modèle WhatsApp non validé et SMS non réglé).');
             }
@@ -79,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verif
 
 $codeTest = $_SESSION['code_test'] ?? null;
 // Aucun moyen d'envoyer un code (modèle WhatsApp pas encore validé par Meta, pas de SMS) : le client nous écrit
-$canal = wa_code_pret() || SMS_MODE === 'textbee' || en_local();
+$canal = wa_code_pret() || sms_pret() || en_local();
 if (!$canal) $etape = 'aide';
 $titre = 'Mot de passe oublié — Poignée de Fer';
 require __DIR__ . '/inc/header.php';
@@ -94,7 +95,7 @@ require __DIR__ . '/inc/header.php';
         <a class="btn ghost" href="connexion.php">Retour à la connexion</a>
       </div>
     <?php elseif ($etape === 'code'): ?>
-      <p class="sub">Si le numéro <b><?= e($_SESSION['reset_tel'] ?? '') ?></b> correspond à un compte, vous venez de recevoir un <b>code à 6 chiffres sur WhatsApp</b>. Il est valable <?= WA_CODE_MINUTES ?> minutes.</p>
+      <p class="sub">Si le numéro <b><?= e($_SESSION['reset_tel'] ?? '') ?></b> correspond à un compte, vous venez de recevoir un <b>code à 6 chiffres</b> par <?= wa_code_pret() ? 'WhatsApp' : 'SMS' ?>. Il est valable <?= WA_CODE_MINUTES ?> minutes.</p>
       <?php if ($codeTest && en_local()): ?><div class="msg ok"><b>Mode test (sur ton PC uniquement) :</b> aucun message n'est parti. Le code est <b><?= e($codeTest) ?></b>.</div><?php endif; ?>
       <?php if ($err): ?><div class="msg err"><?= e($err) ?></div><?php endif; ?>
       <form class="f" method="post" autocomplete="off">
@@ -107,7 +108,7 @@ require __DIR__ . '/inc/header.php';
       </form>
       <p class="alt">Pas reçu de code ? <a href="mot-de-passe-oublie.php?recommencer=1">Recommencer</a> · <a href="connexion.php">Retour à la connexion</a></p>
     <?php else: ?>
-      <p class="sub">Entrez le numéro WhatsApp de votre compte : vous recevrez un code à 6 chiffres sur WhatsApp.</p>
+      <p class="sub">Entrez le numéro de votre compte : vous recevrez un code à 6 chiffres par <?= wa_code_pret() ? 'WhatsApp' : 'SMS' ?>.</p>
       <?php if ($err): ?><div class="msg err"><?= e($err) ?></div><?php endif; ?>
       <form class="f" method="post" novalidate>
         <?= csrf_field() ?><input type="hidden" name="action" value="demander">
@@ -119,7 +120,7 @@ require __DIR__ . '/inc/header.php';
             <input name="numero" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="77 12 34 56" required value="<?= e($v['numero']) ?>">
           </div>
         </label>
-        <button class="btn gold" type="submit">Recevoir le code sur WhatsApp</button>
+        <button class="btn gold" type="submit">Recevoir le code</button>
       </form>
       <p class="alt"><a href="connexion.php">Retour à la connexion</a></p>
     <?php endif; ?>
