@@ -108,8 +108,9 @@ $libStatut = ['APPROVED' => ['Actif', 'tag-ok'], 'PENDING' => ["En cours d'exame
       <tr><td><b><?= e($lib) ?></b><br><small class="muted"><code><?= e($nom ?: '—') ?></code><?= $m && ($m['category'] ?? '') !== 'UTILITY' ? ' · <span style="color:var(--err)">catégorie ' . e($m['category']) . ' (devrait être Utilité)</span>' : '' ?><?= $m && !empty($m['rejected_reason']) && $m['rejected_reason'] !== 'NONE' ? ' · raison : ' . e($m['rejected_reason']) : '' ?></small></td>
         <td><span class="<?= $cls ?>"><?= e($txt) ?></span></td></tr>
     <?php endforeach; ?>
-    <?php $m = $parNom[WA_MODELE_CODE] ?? null; [$txt, $cls] = $m ? ($libStatut[$m['status']] ?? [$m['status'], 'tag-non']) : ['Pas encore créé', 'tag-non']; ?>
-    <tr><td><b>Code « mot de passe oublié »</b><br><small class="muted"><code><?= e(WA_MODELE_CODE) ?></code> · catégorie Authentification · code à 6 chiffres valable <?= WA_CODE_MINUTES ?> min</small></td>
+    <?php $m = $parNom[WA_MODELE_CODE] ?? null; [$txt, $cls] = $m ? ($libStatut[$m['status']] ?? [$m['status'], 'tag-non']) : ['Bloqué par Meta', 'tag-non']; ?>
+    <tr><td><b>Code « mot de passe oublié »</b><br><small class="muted"><code><?= e(WA_MODELE_CODE) ?></code> · catégorie Authentification · code à 6 chiffres valable <?= WA_CODE_MINUTES ?> min</small>
+      <?php if (!$m): ?><br><small class="muted">Meta réserve ce type de modèle aux <b>entreprises vérifiées</b>. Une fois l'activité déclarée : Meta Business Suite → Paramètres → Centre de sécurité → <b>Vérification de l'entreprise</b>, puis bouton « Créer les modèles manquants ». En attendant : lien sécurisé ci-dessous (« Client qui a oublié son mot de passe »).</small><?php endif; ?></td>
       <td><span class="<?= $cls ?>"><?= e($txt) ?></span></td></tr>
   </table>
   <?php if (!empty($statuts['erreur'])): ?><p class="muted" style="color:var(--err)"><?= e($statuts['erreur']) ?></p><?php endif; ?>
