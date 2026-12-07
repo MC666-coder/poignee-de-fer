@@ -403,3 +403,10 @@ main.legal{padding:110px max(16px,env(safe-area-inset-right,0px)) 60px max(16px,
 .card.soldout:hover{transform:none}
 .choose.off{background:transparent!important;border:1px solid rgba(0,0,0,.15);color:#8a7a6c!important;box-shadow:none!important;cursor:default;filter:none}
 .epuise-msg h1{text-wrap:balance}
+
+/* Mot de passe oublié : secours par WhatsApp (formulaire de connexion) */
+.oubli{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;margin-top:22px;padding:16px 18px;border-radius:16px;border:1px solid var(--line);background:rgba(255,255,255,.04)}
+.oubli b{color:var(--gold2);font-size:15.5px}
+.oubli span{color:#e6dacd;font-size:14.5px;line-height:1.55}
+.oubli .btn{margin-top:4px;width:auto;min-height:44px;padding:0 20px;font-size:14.5px}
+.oubli .btn svg{width:19px;height:19px}
