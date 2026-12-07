@@ -19,11 +19,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ko = array_filter($r, fn($x) => !in_array($x, ['créé', 'existe déjà'], true));
             $faits = count(array_filter($r, fn($x) => $x === 'créé'));
             $res = $ko ? ['ok' => false, 'quoi' => 'Création des modèles', 'erreur' => implode(' · ', array_map(fn($k, $x) => (ETAPES_CLIENT[$k] ?? $k) . ' : ' . $x, array_keys($ko), $ko))]
-                       : ['ok' => true, 'quoi' => 'Création des modèles', 'texte' => $faits ? "$faits modèle(s) envoyé(s) à Meta pour validation. Ça prend en général quelques minutes : clique sur « Actualiser les statuts »." : 'Les 5 modèles existent déjà chez Meta.'];
+                       : ['ok' => true, 'quoi' => 'Création des modèles', 'texte' => $faits ? "$faits modèle(s) envoyé(s) à Meta pour validation. Ça prend en général quelques minutes : clique sur « Actualiser les statuts »." : 'Tous les modèles existent déjà chez Meta.'];
             journaliser($moi['identifiant'], 'equipe', 'watest', null, 'a envoyé les modèles WhatsApp à Meta pour validation');
         } else {
             $s = wa_statuts_modeles(true);
             $res = empty($s['erreur']) ? ['ok' => true, 'quoi' => 'Statuts des modèles', 'texte' => 'Statuts mis à jour depuis Meta.'] : ['ok' => false, 'quoi' => 'Statuts des modèles', 'erreur' => $s['erreur']];
+        }
+    }
+    elseif (($_POST['action'] ?? '') === 'lien_mdp') {
+        // Client qui a oublié son mot de passe : lien sécurisé (30 min) à lui envoyer depuis le WhatsApp de la boutique
+        noter_tentative('wa-test:' . $moi['id']);
+        $st = db()->prepare('SELECT id, nom, telephone FROM clients WHERE telephone IN (?, ?)');
+        $st->execute(variantes_tel($tel));
+        $c = $st->fetch();
+        if (!$c) $res = ['ok' => false, 'quoi' => 'Lien « mot de passe oublié »', 'erreur' => 'Aucun compte client avec le numéro ' . tel_lisible($tel) . '.'];
+        elseif (!url_site()) $res = ['ok' => false, 'quoi' => 'Lien « mot de passe oublié »', 'erreur' => 'SITE_URL est vide dans inc/secrets.php : impossible de fabriquer le lien.'];
+        else {
+            $jeton = bin2hex(random_bytes(32));
+            db()->prepare('UPDATE reinitialisations SET utilise = 1 WHERE client_id = ?')->execute([$c['id']]);
+            db()->prepare('INSERT INTO reinitialisations (client_id, jeton, expire_le, cree_le) VALUES (?, ?, ?, ?)')
+                ->execute([$c['id'], hash('sha256', $jeton), date('Y-m-d H:i:s', time() + 1800), now()]);
+            $lien = url_site() . '/reinitialiser.php?t=' . $jeton;
+            $texte = 'Bonjour ' . explode(' ', $c['nom'])[0] . ", voici votre lien pour choisir un nouveau mot de passe (valable 30 minutes) :
+$lien
+
+L'équipe " . BOUTIQUE;
+            journaliser($moi['identifiant'], 'equipe', 'lien_mdp', null, 'a créé un lien « mot de passe oublié » pour ' . tel_lisible($c['telephone']));
+            $res = ['ok' => true, 'quoi' => 'Lien « mot de passe oublié »', 'a' => ' → ' . $c['nom'], 'texte' => 'Lien prêt, valable 30 minutes. Envoyez-le au client avec le bouton ci-dessous.', 'wa' => wa_lien_client($c['telephone'], $texte)];
         }
     }
     else {
@@ -55,6 +77,7 @@ admin_haut('WhatsApp', 'whatsapp');
   <div class="msg <?= $res['ok'] ? 'ok' : 'err' ?>">
     <b><?= e($res['quoi'] ?? 'Envoi') ?><?= e($res['a'] ?? '') ?></b><br>
     <?= $res['ok'] ? (isset($res['texte']) ? e($res['texte']) : 'Parti ! Regarde le téléphone : le message arrive en quelques secondes.' . (!empty($res['id']) ? '<br><small>Identifiant Meta : ' . e($res['id']) . '</small>' : '')) : e($res['erreur']) ?>
+    <?php if (!empty($res['wa'])): ?><div style="margin-top:10px"><a class="btn wa" href="<?= e($res['wa']) ?>" target="_blank" rel="noopener">Envoyer le lien au client sur WhatsApp</a></div><?php endif; ?>
   </div>
 <?php endif; ?>
 
@@ -85,10 +108,13 @@ $libStatut = ['APPROVED' => ['Actif', 'tag-ok'], 'PENDING' => ["En cours d'exame
       <tr><td><b><?= e($lib) ?></b><br><small class="muted"><code><?= e($nom ?: '—') ?></code><?= $m && ($m['category'] ?? '') !== 'UTILITY' ? ' · <span style="color:var(--err)">catégorie ' . e($m['category']) . ' (devrait être Utilité)</span>' : '' ?><?= $m && !empty($m['rejected_reason']) && $m['rejected_reason'] !== 'NONE' ? ' · raison : ' . e($m['rejected_reason']) : '' ?></small></td>
         <td><span class="<?= $cls ?>"><?= e($txt) ?></span></td></tr>
     <?php endforeach; ?>
+    <?php $m = $parNom[WA_MODELE_CODE] ?? null; [$txt, $cls] = $m ? ($libStatut[$m['status']] ?? [$m['status'], 'tag-non']) : ['Pas encore créé', 'tag-non']; ?>
+    <tr><td><b>Code « mot de passe oublié »</b><br><small class="muted"><code><?= e(WA_MODELE_CODE) ?></code> · catégorie Authentification · code à 6 chiffres valable <?= WA_CODE_MINUTES ?> min</small></td>
+      <td><span class="<?= $cls ?>"><?= e($txt) ?></span></td></tr>
   </table>
   <?php if (!empty($statuts['erreur'])): ?><p class="muted" style="color:var(--err)"><?= e($statuts['erreur']) ?></p><?php endif; ?>
   <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
-    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="creer_modeles"><button class="btn gold" type="submit">Créer les 5 modèles chez Meta</button></form>
+    <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="creer_modeles"><button class="btn gold" type="submit">Créer les modèles manquants chez Meta</button></form>
     <form method="post"><?= csrf_field() ?><input type="hidden" name="action" value="actualiser"><button class="sbtn" type="submit" style="min-height:50px">Actualiser les statuts</button></form>
   </div>
   <details style="margin-top:14px"><summary class="muted" style="cursor:pointer">Voir les textes des 5 messages</summary>
@@ -114,6 +140,15 @@ $libStatut = ['APPROVED' => ['Actif', 'tag-ok'], 'PENDING' => ["En cours d'exame
       <div class="tel"><select name="indicatif" aria-label="Indicatif"><?php foreach (INDICATIFS as $k => $l): ?><option value="<?= $k ?>" <?= $v['indicatif'] == $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
         <input name="numero" type="tel" inputmode="tel" placeholder="77 12 34 56" value="<?= e($v['numero']) ?>" required aria-label="Numéro WhatsApp"></div>
       <button class="btn gold" type="submit">Envoyer le message de l'étape</button>
+    </form>
+  </section>
+  <section class="panel">
+    <h2>3. Client qui a oublié son mot de passe</h2>
+    <p class="muted">Tapez le numéro de son compte : le site crée un lien sécurisé (valable 30 min), que vous lui envoyez depuis le WhatsApp de la boutique. Utile tant que le code automatique n'est pas validé par Meta.</p>
+    <form class="f" method="post" autocomplete="off"><?= csrf_field() ?><input type="hidden" name="action" value="lien_mdp">
+      <div class="tel"><select name="indicatif" aria-label="Indicatif"><?php foreach (INDICATIFS as $k => $l): ?><option value="<?= $k ?>" <?= $v['indicatif'] == $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
+        <input name="numero" type="tel" inputmode="tel" placeholder="77 12 34 56" required aria-label="Numéro du client"></div>
+      <button class="btn gold" type="submit">Créer le lien</button>
     </form>
   </section>
 </div>

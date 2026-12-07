@@ -17,6 +17,11 @@ const WA_TEXTES = [
     'expedition' => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) vient d'être expédiée.\n\nElle vous sera livrée très prochainement.\n\nUne question ? Écrivez-nous sur WhatsApp au +33 7 59 17 20 66.\n\nL'équipe Poignée de Fer",
     'terminee'   => "Bonjour,\n\nVotre commande {{1}} ({{2}} · {{3}}) a bien été livrée.\n\nMerci pour votre confiance. Nous espérons que votre montre vous apportera entière satisfaction.\n\nUne question ? Écrivez-nous sur WhatsApp au +33 7 59 17 20 66.\n\nL'équipe Poignée de Fer",
 ];
+// Modèle « code » (catégorie Authentification de Meta) : envoie un code à 6 chiffres au client qui a oublié
+// son mot de passe. Texte imposé par Meta : « <code> est votre code de vérification. … » + bouton « Copier le code ».
+const WA_MODELE_CODE = 'pf_code_connexion';
+const WA_CODE_MINUTES = 10;
+
 // Exemples demandés par Meta pour juger chaque modèle
 const WA_EXEMPLES = ['CMD-1042', 'Montre Festina Mademoiselle', '86 000 FCFA'];
 
@@ -60,6 +65,18 @@ function wa_creer_modeles(): array {
         ]);
         $res[$etat] = $err ?: 'créé';
     }
+    // modèle du code « mot de passe oublié »
+    if (!isset($existants[WA_MODELE_CODE])) {
+        [, , $err] = wa_graph('POST', rawurlencode(WA_CLOUD_WABA_ID) . '/message_templates', [
+            'name' => WA_MODELE_CODE, 'language' => WA_CLOUD_LANGUE, 'category' => 'AUTHENTICATION',
+            'components' => [
+                ['type' => 'BODY', 'add_security_recommendation' => true],
+                ['type' => 'FOOTER', 'code_expiration_minutes' => WA_CODE_MINUTES],
+                ['type' => 'BUTTONS', 'buttons' => [['type' => 'OTP', 'otp_type' => 'COPY_CODE', 'text' => 'Copier le code']]],
+            ],
+        ]);
+        $res['code'] = $err ?: 'créé';
+    } else $res['code'] = 'existe déjà';
     wa_statuts_modeles(true);
     return $res;
 }
@@ -71,7 +88,7 @@ function wa_statuts_modeles(bool $frais = false): array {
     if (WA_CLOUD_TOKEN === '' || WA_CLOUD_WABA_ID === '') return $cache + ['erreur' => 'WA_CLOUD_TOKEN ou WA_CLOUD_WABA_ID est vide.'];
     [, $json, $err] = wa_graph('GET', rawurlencode(WA_CLOUD_WABA_ID) . '/message_templates?fields=name,status,category,language,rejected_reason&limit=200');
     if ($err) return $cache + ['erreur' => $err];
-    $noms = array_values(WA_MODELES);
+    $noms = array_merge(array_values(WA_MODELES), [WA_MODELE_CODE]);
     $liste = array_values(array_filter($json['data'] ?? [], fn($m) => in_array($m['name'] ?? '', $noms, true)));
     $cache = ['t' => time(), 'liste' => $liste];
     reglage('wa_statuts', json_encode($cache, JSON_UNESCAPED_UNICODE));
@@ -85,6 +102,29 @@ function wa_modele_actif(string $etat): bool {
     if (empty($cache['liste'])) return true;
     foreach ($cache['liste'] as $m) if (($m['name'] ?? '') === $nom) return ($m['status'] ?? '') === 'APPROVED';
     return false;
+}
+
+// Le modèle du code est-il validé par Meta (et l'API prête) ?
+function wa_code_pret(): bool {
+    if (WA_CLOUD_TOKEN === '' || WA_CLOUD_PHONE_ID === '' || !function_exists('curl_init')) return false;
+    $cache = json_decode((string)reglage('wa_statuts'), true) ?: [];
+    foreach ($cache['liste'] ?? [] as $m) if (($m['name'] ?? '') === WA_MODELE_CODE) return ($m['status'] ?? '') === 'APPROVED';
+    return false;
+}
+
+// Envoie un code à 6 chiffres sur WhatsApp. true = parti.
+function wa_envoyer_code(string $tel, string $code): bool {
+    $tel = preg_replace('/\D+/', '', $tel);
+    if ($tel === '' || !wa_code_pret()) return false;
+    [, , $err] = wa_graph('POST', rawurlencode(WA_CLOUD_PHONE_ID) . '/messages', [
+        'messaging_product' => 'whatsapp', 'to' => $tel, 'type' => 'template',
+        'template' => ['name' => WA_MODELE_CODE, 'language' => ['code' => WA_CLOUD_LANGUE], 'components' => [
+            ['type' => 'body', 'parameters' => [['type' => 'text', 'text' => $code]]],
+            ['type' => 'button', 'sub_type' => 'url', 'index' => '0', 'parameters' => [['type' => 'text', 'text' => $code]]],
+        ]],
+    ]);
+    if ($err) error_log('WhatsApp (code mot de passe) : ' . $err);
+    return !$err;
 }
 
 // Lien wa.me vers le client avec le message prérempli.

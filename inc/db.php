@@ -96,6 +96,9 @@ function db(): PDO {
         utilise TINYINT NOT NULL DEFAULT 0,
         cree_le DATETIME NOT NULL
     )$tail");
+    // Mot de passe oublié par code WhatsApp : code chiffré et nombre d'essais
+    if (!colonne_existe($pdo, 'reinitialisations', 'code_hash')) $pdo->exec('ALTER TABLE reinitialisations ADD COLUMN code_hash VARCHAR(255) NULL');
+    if (!colonne_existe($pdo, 'reinitialisations', 'essais')) $pdo->exec('ALTER TABLE reinitialisations ADD COLUMN essais INT NOT NULL DEFAULT 0');
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS admins (
         id $auto,
