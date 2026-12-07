@@ -55,9 +55,20 @@ function wa_traiter_message(string $de, string $texte, string $idMessage, bool $
         $st = db()->prepare('SELECT id, nom, telephone FROM clients WHERE telephone IN (?, ?)');
         $st->execute(variantes_tel($de));
         $c = $st->fetch();
-        if (!$c || !url_site()) {
-            $rep = "Aucun compte " . BOUTIQUE . " n'est lié à ce numéro WhatsApp. Vérifiez que vous écrivez depuis le numéro de votre compte, ou écrivez-nous au $boutique : https://wa.me/" . WHATSAPP;
+        if (!$c) {
+            // Numéro sans compte : on explique les cas possibles, poliment
+            $rep = "Bonjour !\n\nNous n'avons trouvé aucun compte " . BOUTIQUE . " associé à ce numéro WhatsApp.\n\n"
+                 . "• Vous avez créé votre compte avec un autre numéro ? Envoyez « " . WA_MOT_CLE_MDP . " » depuis ce numéro-là.\n"
+                 . (url_site() ? "• Pas encore de compte ? Créez-le en quelques secondes : " . url_site() . "/inscription.php\n" : '')
+                 . "• Besoin d'aide ? Écrivez-nous au $boutique : https://wa.me/" . WHATSAPP . "\n\n"
+                 . "L'équipe " . BOUTIQUE;
             $r = ['quoi' => 'mdp_inconnu', 'reponse' => $rep];
+        } elseif (!url_site()) {
+            // Le client existe mais l'adresse du site n'est pas réglée (SITE_URL vide) : on ne peut pas fabriquer le lien
+            error_log('WhatsApp entrant : SITE_URL est vide dans inc/secrets.php, impossible d\'envoyer le lien « mot de passe oublié ».');
+            $rep = "Bonjour ! Le changement de mot de passe est momentanément indisponible. Écrivez-nous au $boutique : https://wa.me/" . WHATSAPP
+                 . " et nous vous aidons tout de suite.\n\nL'équipe " . BOUTIQUE;
+            $r = ['quoi' => 'mdp_indisponible', 'reponse' => $rep];
         } else {
             $jeton = bin2hex(random_bytes(32));
             db()->prepare('UPDATE reinitialisations SET utilise = 1 WHERE client_id = ?')->execute([$c['id']]);
