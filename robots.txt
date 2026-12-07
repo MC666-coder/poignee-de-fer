@@ -1,0 +1,9 @@
+# Poignée de Fer : pages que les moteurs de recherche (Google…) peuvent lire
+User-agent: *
+Disallow: /admin/
+Disallow: /commander.php
+Disallow: /compte.php
+Disallow: /mes-commandes.php
+Disallow: /reinitialiser.php
+Disallow: /whatsapp-webhook.php
+Disallow: /api.php

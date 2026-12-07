@@ -12,6 +12,27 @@ $base = $accueil ? '' : 'index.php';
 <meta name="theme-color" content="#22160f">
 <meta name="author" content="<?= e(CREATEUR) ?>">
 <title><?= e($titre ?? BOUTIQUE) ?></title>
+<?php
+// Aperçu quand on partage le lien (WhatsApp, Facebook, Instagram…) et description pour Google
+$racine = rtrim(SITE_URL ?: url_site(), '/');
+$descPage = $description ?? 'Montres pour lui & pour elle à Libreville : Tommy Hilfiger, Festina, Emporio Armani, Diesel… Coffrets cadeaux, commande en 1 clic sur WhatsApp et suivi de livraison.';
+$urlPage = $racine . '/' . basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');   // adresse de la page, sans les paramètres
+?>
+<meta name="description" content="<?= e($descPage) ?>">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="<?= e(BOUTIQUE) ?>">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="<?= e($accueil ? BOUTIQUE . ' — Montres pour lui & pour elle · Libreville' : ($titre ?? BOUTIQUE)) ?>">
+<meta property="og:description" content="<?= e($descPage) ?>">
+<meta property="og:url" content="<?= e($accueil ? $racine . '/' : $urlPage) ?>">
+<meta property="og:image" content="<?= e($racine . '/img/partage.jpg') ?>">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Poignée de Fer : montres pour lui et pour elle à Libreville">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="<?= e($accueil ? $racine . '/' : $urlPage) ?>">
+<link rel="icon" type="image/png" href="img/icone.png">
+<link rel="apple-touch-icon" href="img/icone-apple.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;600&family=Manrope:wght@400;500;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="<?= asset('assets/css/style.css') ?>">

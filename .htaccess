@@ -17,6 +17,19 @@ RedirectMatch 404 /\.[^/]+/
 # Documents internes (fiches PDF, catalogue, sources) : jamais servis par le site
 RedirectMatch 404 /partage(/|$)
 
+# En ligne : toujours en HTTPS (cadenas) et sans « www. ». Sur ton PC (localhost), rien ne change.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    # www.poigneedefer.fr → poigneedefer.fr
+    RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+    RewriteRule ^ https://%1%{REQUEST_URI} [L,R=301]
+    # http:// → https://
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP:X-Forwarded-Proto} !https
+    RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1|\[::1\])(:[0-9]+)?$ [NC]
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+</IfModule>
+
 # Taille maximale d'un envoi (photos du catalogue) : 10 Mo
 LimitRequestBody 10485760
 

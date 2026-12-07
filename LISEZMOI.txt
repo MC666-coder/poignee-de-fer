@@ -1,95 +1,97 @@
-POIGNÉE DE FER — site + comptes clients + espace admin
-=======================================================
+POIGNÉE DE FER — mode d'emploi du site
+======================================
+Boutique de montres (Libreville) : catalogue, coffrets, promotions, commande sur WhatsApp,
+suivi automatique des commandes, comptes clients et espace admin.
+Site conçu et réalisé par MBOUROU Claude Marvine.
 
-LANCER LE SITE
-1. Démarrez WAMP (icône verte).
-2. Site :         http://localhost/Site_Poignee_de_fer/
-   Espace admin : http://localhost/Site_Poignee_de_fer/admin/
-   La base MySQL « poignee_de_fer » et ses tables sont créées toutes seules à la première visite.
+ADRESSES
+- En ligne :  https://poigneedefer.fr        Admin : https://poigneedefer.fr/admin/
+- Sur ton PC : http://localhost/Site_Poignee_de_fer/   (démarrer WAMP, icône verte)
+- Hébergeur : LWS (formule Perso). Code source : GitHub (dépôt privé).
 
-PREMIÈRE CONNEXION ADMIN
-- Identifiant « demo », mot de passe « demo ».
-- La page « Configuration » s'ouvre : créez VOS identifiants (avec votre e-mail),
-  puis ceux de votre associé (avec son e-mail). Ensuite la page disparaît et « demo » n'existe plus.
-- Mot de passe oublié : lien « Mot de passe oublié ? » sur la connexion admin -> lien par e-mail.
+LES DEUX NUMÉROS WHATSAPP
+- +33 7 59 17 20 66 : numéro de la BOUTIQUE (discussions avec les clients, dans l'appli WhatsApp Business).
+- +241 05 35 95 83 : numéro relié à l'API Meta. Il ENVOIE tout seul le suivi des commandes et RÉPOND tout seul :
+  « Changer mot de passe » -> lien sécurisé (30 min) ; tout autre message -> « écrivez-nous au +33 » (1 fois / 24 h).
+  Ne jamais installer WhatsApp avec la puce +241.
 
-SUIVI DES COMMANDES (admin > Tableau de bord, tout se met à jour en direct)
-1. Le client clique sur « Choisir » : WhatsApp s'ouvre avec un N° de commande (ex. CMD-1042).
-   Tant que vous n'avez pas validé ce numéro, la commande n'apparaît pas dans le tableau.
-2. Le message arrive sur votre WhatsApp Business : tapez le N° dans « Une commande est arrivée
-   sur WhatsApp ? » puis Valider -> colonne « Commandes reçues ».
-   (Pas de numéro dans le message ? « Voir les demandes récentes » permet de la retrouver.)
-3. Vous expédiez : bouton « Mettre en expédition » -> colonne « En cours d'expédition ».
-4. Livrée : bouton « Marquer terminée » -> colonne « Terminées » (compte dans « Encaissé ce mois »).
-5. Le client se désiste : bouton « Annuler » (on clique deux fois pour confirmer).
-   Une erreur ? « Revenir », « Rouvrir » ou « Restaurer » remettent la commande à l'étape d'avant.
-- Chaque carte indique qui a fait la dernière action (vous ou votre associé) et à quelle heure.
-- Le client voit l'avancement de sa commande dans « Mon compte », lui aussi en direct.
+COMPTES ADMIN ET RÔLES
+- claude_MM : admin PRINCIPAL (développeuse) : voit tout.
+- Mr_light : ASSOCIÉ : tableau de bord, catalogue, coffrets, promotions, application, sa sécurité ;
+  page WhatsApp en lecture seule. Sauvegardes, configuration des comptes et réglages techniques : cachés.
+- Double vérification obligatoire (Google Authenticator ou code par e-mail) + 10 codes de secours.
+- Mot de passe admin oublié : « Mot de passe oublié ? » sur la connexion admin -> lien par e-mail.
 
-FIL D'ACTIVITÉ (à droite du tableau de bord et du catalogue)
-- Tout ce que vous faites est enregistré : validation, expédition, terminée, annulation, restauration,
-  retour en arrière, montre ajoutée / modifiée (avec l'avant -> après) / retirée / remise / supprimée,
-  export des clients, changement de mot de passe (les connexions n'y sont pas : un e-mail est envoyé à la place).
-- Périodes : 24 h (ce soir, cet après-midi, ce matin…), Semaine (n° + dates + année),
-  Mois (nom + année), Année. Groupes repliables avec le nombre d'actions et un mini bilan.
-- Filtres Tout / Commandes / Catalogue, en direct.
-- Cliquer sur une ligne montre la commande ou la montre concernée.
-- Sur un petit écran : bouton « Activité » (pastille rouge = nouveautés de votre associé).
-- L'historique ne peut pas être effacé, même par un admin.
+COMMANDES (admin > Tableau de bord, en direct)
+1. Le client choisit une montre ou un coffret -> WhatsApp s'ouvre vers le +33 avec un N° (ex. CMD-1042).
+2. Tapez ce N° dans le tableau de bord -> « Reçue ».
+3. Paiement reçu -> « Payée » (le STOCK baisse ici). Puis « En préparation », « Expédiée », « Livrée ».
+   À chaque étape, le client sans compte reçoit un message automatique depuis le +241.
+4. Annuler une commande payée rend la montre au stock. Une erreur : on peut revenir à l'étape d'avant.
+- Fil d'activité à droite : tout est enregistré (qui, quoi, quand). Il ne peut pas être effacé.
 
-CATALOGUE (admin > Catalogue)
-- Ajouter une montre : nom, prix, catégorie (pour lui / pour elle / coffret), photo, description, étiquette.
-  L'aperçu à droite montre la carte telle qu'elle apparaîtra dans la collection.
-- Modifier, retirer du catalogue (elle disparaît du site), remettre en ligne, ou supprimer.
-- Les photos sont enregistrées dans img/produits/.
+CATALOGUE, STOCK, COFFRETS, PROMOTIONS
+- Catalogue : montres (photo, prix FCFA = prix € × 655,957 arrondi au millier, description, stock).
+  Boutons − / + pour le stock. À 0 : « Épuisée » sur le site (visible ou masquée, au choix).
+- Coffrets : 2 à 6 montres, thème libre, remise (10 % par défaut) ; prix calculé tout seul.
+  Le client peut aussi composer son coffret sur le site (« + Mettre dans mon coffret », -10 %).
+- Promotions : % ou FCFA, sur une montre ou un coffret, dates de début/fin facultatives, prix barré.
+  Une seule promo par article ; un coffret est toujours calculé sur le prix normal des montres.
 
-À RÉGLER
-- Secrets (mots de passe, jeton WhatsApp, base de données, SITE_URL, MISE_EN_LIGNE) : dans inc/secrets.php,
-  jamais mis sur Git. Modèle vide : inc/secrets.exemple.php (à copier en inc/secrets.php).
-- Le reste se règle dans inc/config.php :
-- WHATSAPP : numéro WhatsApp Business de la boutique (+33 7 59 17 20 66) ; les messages automatiques partent du +241 05 35 95 83 (API Meta). WHATSAPP_2 : 2e numéro, plus tard.
-- SITE_URL : l'adresse du site une fois en ligne (les liens SMS / e-mail pointent dessus).
-- SMS clients (gratuit, textbee.dev) : SMS_MODE = 'textbee' + TEXTBEE_API_KEY + TEXTBEE_DEVICE_ID.
-  En 'test', le lien s'affiche à l'écran au lieu de partir par SMS.
-- E-mails admins (gratuit, Gmail) : MAIL_MODE = 'gmail' + GMAIL_MOT_DE_PASSE_APPLI
-  (mot de passe d'application Google). En 'test', le lien s'affiche à l'écran.
+CLIENTS
+- Compte facultatif : on peut commander sans compte (le numéro WhatsApp suffit pour le suivi).
+- Mot de passe oublié : bouton « Recevoir mon lien sur WhatsApp » (le client envoie « Changer mot de passe »
+  au +241 depuis le numéro de son compte). Secours : admin > WhatsApp > « Client qui a oublié son mot de passe ».
 
-PAGES DU SITE
-- index.php, inscription.php, connexion.php, compte.php, commander.php
-- mot-de-passe-oublie.php / reinitialiser.php : mot de passe client oublié -> lien par SMS
+E-MAILS, SAUVEGARDES, PAGES LÉGALES
+- E-mails admin (codes, alertes de connexion, mot de passe oublié) : Gmail de la boutique (SMTP),
+  mot de passe d'application dans inc/secrets.php.
+- Sauvegarde automatique de la base chaque jour (14 gardées) : admin > Sauvegardes (principal uniquement).
+  Restaurer : phpMyAdmin > la base > Importer le fichier .sql.gz.
+- Mentions légales, conditions de vente, confidentialité : bas de chaque page.
+  Statut et adresse à compléter dans inc/config.php (STATUT_JURIDIQUE, ADRESSE_BOUTIQUE) une fois l'activité déclarée.
 
-SÉCURITÉ (déjà en place)
-- Mots de passe chiffrés (bcrypt), jamais stockés en clair. Mots de passe trop faciles refusés
-  (clients : 8 caractères min., admins : 10, lettres + chiffres).
-- Anti force brute enregistré en base : 5 essais ratés -> blocage 15 min (même en effaçant les cookies).
-- Admin : déconnexion automatique après 30 min sans activité, journal des connexions dans le tableau de bord,
-  changer un mot de passe coupe toutes les autres sessions ouvertes.
-- Protection contre l'injection SQL (requêtes préparées), le XSS (tout est échappé + politique CSP),
-  les faux formulaires (jetons CSRF), l'affichage du site dans un cadre piégé, les robots d'inscription.
-- Photos envoyées : vérifiées, redessinées (tout code caché est supprimé) et le dossier img/produits
-  ne peut exécuter aucun script.
-- Fichiers sensibles (inc/, data/, LISEZMOI.txt...) inaccessibles depuis Internet (.htaccess).
-- Une fois en ligne : HTTPS imposé automatiquement et erreurs masquées aux visiteurs.
+RÉGLAGES
+- inc/secrets.php (JAMAIS sur Git, différent sur le PC et sur le serveur) : base de données, SITE_URL,
+  MISE_EN_LIGNE, jeton WhatsApp, clé secrète Meta, jeton du webhook, mot de passe Gmail.
+  Modèle vide : inc/secrets.exemple.php.
+- inc/config.php (sur Git, sans secret) : numéros, e-mail boutique, modèles WhatsApp, modes SMS/e-mail, pages légales.
 
-AVANT DE METTRE EN LIGNE
-- Prenez un hébergeur avec certificat HTTPS (gratuit chez la plupart, via Let's Encrypt).
-- Mettez un vrai mot de passe MySQL (DB_PASS) : sur WAMP, root n'en a pas, en ligne il en faut un.
-- Si le site affiche « Erreur 500 » chez un hébergeur, supprimez la ligne « Options -Indexes » du fichier .htaccess.
+METTRE EN LIGNE (LWS) — fichiers prêts dans partage/mise-en-ligne/ (dossier privé, hors Git)
+1. Panel LWS : créer la base MySQL ; noter hôte, nom, utilisateur, mot de passe.
+2. Compléter partage/mise-en-ligne/secrets_serveur.php (4 lignes de la base).
+3. Envoyer le contenu de site_poignee_de_fer.zip dans le dossier du site (gestionnaire de fichiers LWS ou FileZilla),
+   puis secrets_serveur.php -> inc/secrets.php.
+4. phpMyAdmin LWS : importer poignee_mise_en_ligne.sql (17 montres, 2 admins, réglages, aucune donnée de test).
+5. Activer le certificat HTTPS (SSL) dans le panel LWS. Le site redirige ensuite tout seul vers https://.
+6. Meta (developers.facebook.com > WhatsApp > Configuration > Webhook) : adresse
+   https://poigneedefer.fr/whatsapp-webhook.php + jeton (affiché dans admin > WhatsApp), champ « messages ».
+   Publier l'appli Meta (mode Live) avec l'adresse https://poigneedefer.fr/confidentialite.php.
+7. Vérifier : pages, commande test, e-mail test (admin > Sécurité), « Changer mot de passe » sur le +241.
+- Si « Erreur 500 » chez l'hébergeur : retirer la ligne « Options -Indexes » du fichier .htaccess.
 
-==================================================================
- APPLICATION PF ADMIN (téléphone) + NOTIFICATIONS
-==================================================================
-- Page « Application » dans l'espace admin : installer l'appli et activer
-  les notifications sur chaque téléphone (chacun le sien).
-- Android (Chrome) : bouton « Installer PF Admin » ou menu ⋮ > Installer.
-- iPhone : Safari > Partager > « Sur l'écran d'accueil », puis ouvrir PF Admin
-  depuis l'icône et activer les notifications (iOS 16.4 ou plus récent).
-- IMPORTANT : les notifications ne marchent que quand le site est EN LIGNE
-  en HTTPS. Avec WAMP en local, l'appli s'installe mais ne reçoit rien.
-- Règles : jamais ses propres actions ; actions groupées si elles arrivent
-  vite ; aucun nom/numéro de client sur l'écran verrouillé ; réglages par
-  type (Commandes / Catalogue) ; Sécurité toujours active ; 23 h – 7 h :
-  notifications silencieuses (sauf sécurité).
-- Toucher une notification ouvre le tableau de bord sur l'élément concerné,
-  allumé en doré pendant 6 secondes.
-- Extension PHP nécessaire : openssl et curl (activées par défaut dans WAMP).
+MAINTENANCE
+- Chaque semaine : tableau de bord (commandes en attente, montres épuisées), sauvegarde récente présente.
+- Chaque mois : télécharger une sauvegarde (clé USB / Drive privé) ; vérifier les 5 modèles WhatsApp « Actif ».
+- Échéances : hébergement LWS jusqu'au 05/12/2028 ; domaine poigneedefer.fr à renouveler chaque année
+  après la 1re ; carte bancaire enregistrée chez Meta à jour.
+
+FAIRE UNE MISE À JOUR DU SITE
+1. Jamais directement en ligne : on modifie et on teste sur le PC (WAMP).
+2. Commit + push sur GitHub.
+3. Envoyer chez LWS uniquement les fichiers modifiés (jamais inc/secrets.php).
+4. Les nouvelles tables/colonnes se créent toutes seules à la première visite ; faire une sauvegarde avant.
+5. Vérifier en ligne.
+
+APPLICATION PF ADMIN (téléphone) + NOTIFICATIONS
+- Admin > Application : installer l'appli et activer les notifications (chacun sur son téléphone).
+- Les notifications ne marchent qu'en ligne, en HTTPS.
+
+SÉCURITÉ (en place)
+- Mots de passe chiffrés ; anti force brute ; jetons anti-fraude (CSRF) ; protection injection SQL et XSS (CSP) ;
+  double vérification admin ; déconnexion après inactivité ; alerte e-mail à chaque connexion admin ;
+  messages reçus de Meta vérifiés par signature ; fichiers sensibles bloqués (.htaccess) ; HTTPS imposé en ligne.
+
+PLUS TARD
+- Code « mot de passe oublié » par modèle WhatsApp (Authentification) : nécessite la vérification de l'entreprise chez Meta.
+- E-mail pro LWS (contact@poigneedefer.fr) avec SPF et DKIM ; tests automatiques.
