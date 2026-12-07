@@ -1,0 +1,83 @@
+<?php
+// ============================================================
+//  MESSAGES REÇUS SUR LE +241 (webhook de Meta)
+//  · « MOT DE PASSE » : si le numéro qui écrit a un compte, on lui répond avec un lien sécurisé (30 min).
+//    WhatsApp garantit le numéro de l'expéditeur : c'est la preuve que le client est bien le titulaire du compte.
+//  · Tout autre message : réponse automatique « écrivez-nous au +33 » (au plus une fois par 24 h et par numéro).
+//  Le client écrit le premier : nos réponses sont des messages libres, gratuits, sans modèle à faire valider.
+// ============================================================
+
+require_once __DIR__ . '/sms.php';      // url_site() : adresse du site pour le lien
+
+const WA_MOT_CLE_MDP = 'MOT DE PASSE';
+
+// Le webhook est-il configuré (clé secrète Meta renseignée) ?
+function wa_entrant_pret(): bool { return WA_APP_SECRET !== '' && WA_CLOUD_TOKEN !== '' && WA_CLOUD_PHONE_ID !== ''; }
+
+// La requête vient-elle vraiment de Meta ? (signature HMAC de tout le contenu avec la clé secrète de l'appli)
+function wa_signature_ok(string $corps, string $entete, string $secret = WA_APP_SECRET): bool {
+    if ($secret === '' || !str_starts_with($entete, 'sha256=')) return false;
+    return hash_equals('sha256=' . hash_hmac('sha256', $corps, $secret), $entete);
+}
+
+// « Mot de passe », « mot-de-passe », « MDP », « mot de passe oublié »… -> vrai
+function wa_demande_mdp(string $texte): bool {
+    $t = strtolower(trim(preg_replace('/[^a-z0-9]+/i', ' ', iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $texte) ?: $texte)));
+    return $t === 'mdp' || str_contains($t, 'mot de passe') || str_contains($t, 'motdepasse') || str_contains($t, 'password');
+}
+
+// Message libre (le client nous a écrit il y a moins de 24 h : autorisé et gratuit)
+function wa_envoyer_texte(string $tel, string $texte): bool {
+    [, , $err] = wa_graph('POST', rawurlencode(WA_CLOUD_PHONE_ID) . '/messages', [
+        'messaging_product' => 'whatsapp', 'to' => preg_replace('/\D+/', '', $tel), 'type' => 'text',
+        'text' => ['body' => $texte, 'preview_url' => false],
+    ]);
+    if ($err) error_log('WhatsApp (réponse automatique) : ' . $err);
+    return !$err;
+}
+
+// Traite un message reçu. Renvoie ce qui a été fait (pour l'historique et les tests).
+// $envoyer : false pendant les tests (on prépare la réponse sans l'envoyer)
+function wa_traiter_message(string $de, string $texte, string $idMessage, bool $envoyer = true): array {
+    $de = preg_replace('/\D+/', '', $de);
+    if ($de === '' || $idMessage === '') return ['quoi' => 'ignore'];
+    // Meta renvoie parfois le même message : on ne le traite qu'une fois
+    if (trop_de_tentatives('wa-msg:' . $idMessage, 1, 7 * 86400)) return ['quoi' => 'doublon'];
+    noter_tentative('wa-msg:' . $idMessage);
+    $boutique = tel_lisible(WHATSAPP);
+
+    if (wa_demande_mdp($texte)) {
+        if (trop_de_tentatives('wa-mdp:' . $de, 3, 3600)) return ['quoi' => 'trop'];     // 3 liens par heure et par numéro
+        noter_tentative('wa-mdp:' . $de);
+        $st = db()->prepare('SELECT id, nom, telephone FROM clients WHERE telephone IN (?, ?)');
+        $st->execute(variantes_tel($de));
+        $c = $st->fetch();
+        if (!$c || !url_site()) {
+            $rep = "Aucun compte " . BOUTIQUE . " n'est lié à ce numéro WhatsApp. Vérifiez que vous écrivez depuis le numéro de votre compte, ou écrivez-nous au $boutique : https://wa.me/" . WHATSAPP;
+            $r = ['quoi' => 'mdp_inconnu', 'reponse' => $rep];
+        } else {
+            $jeton = bin2hex(random_bytes(32));
+            db()->prepare('UPDATE reinitialisations SET utilise = 1 WHERE client_id = ?')->execute([$c['id']]);
+            db()->prepare('INSERT INTO reinitialisations (client_id, jeton, expire_le, cree_le) VALUES (?, ?, ?, ?)')
+                ->execute([$c['id'], hash('sha256', $jeton), date('Y-m-d H:i:s', time() + 1800), now()]);
+            $prenom = explode(' ', trim($c['nom']))[0];
+            $rep = "Bonjour $prenom, voici votre lien pour choisir un nouveau mot de passe " . BOUTIQUE . " (valable 30 minutes) :\n"
+                 . url_site() . "/reinitialiser.php?t=$jeton\n\nSi vous n'avez rien demandé, ignorez simplement ce message.";
+            journaliser('site', 'equipe', 'lien_mdp', null, 'a envoyé automatiquement un lien « mot de passe oublié » à ' . tel_lisible($c['telephone']) . ' (demande reçue sur WhatsApp)');
+            $r = ['quoi' => 'mdp_lien', 'reponse' => $rep, 'client' => (int)$c['id']];
+        }
+    } else {
+        // Réponse « écrivez-nous au +33 » une seule fois par 24 h et par numéro (évite les échanges en boucle)
+        if (trop_de_tentatives('wa-renvoi:' . $de, 1, 86400)) return ['quoi' => 'deja_renvoye'];
+        noter_tentative('wa-renvoi:' . $de);
+        $rep = "Bonjour ! Ce numéro envoie uniquement le suivi automatique de vos commandes " . BOUTIQUE . ".\n\n"
+             . "Pour nous poser une question, écrivez-nous au $boutique : https://wa.me/" . WHATSAPP . "\n\n"
+             . "Mot de passe oublié ? Envoyez « " . WA_MOT_CLE_MDP . " » ici.";
+        $r = ['quoi' => 'renvoi', 'reponse' => $rep];
+    }
+    $r['envoye'] = $envoyer ? wa_envoyer_texte($de, $r['reponse']) : false;
+    return $r;
+}
+
+// Lien wa.me vers le +241 avec « MOT DE PASSE » déjà écrit (bouton du site)
+function wa_lien_mdp(): string { return 'https://wa.me/' . WA_NUMERO_AUTO . '?text=' . rawurlencode(WA_MOT_CLE_MDP); }

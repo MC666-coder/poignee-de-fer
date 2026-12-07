@@ -3,7 +3,7 @@
 // 1. le client donne son numéro → il reçoit un code à 6 chiffres sur WhatsApp (ou par SMS si textbee est réglé)
 // 2. il tape le code et choisit son nouveau mot de passe (10 minutes, 5 essais maximum)
 require __DIR__ . '/inc/auth.php';
-require __DIR__ . '/inc/sms.php';
+require_once __DIR__ . '/inc/sms.php';
 if (client()) rediriger('compte.php');
 
 const CODE_ESSAIS = 5;
@@ -81,7 +81,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verif
 $codeTest = $_SESSION['code_test'] ?? null;
 // Aucun moyen d'envoyer un code (modèle WhatsApp pas encore validé par Meta, pas de SMS) : le client nous écrit
 $canal = wa_code_pret() || sms_pret() || en_local();
-if (!$canal) $etape = 'aide';
+if (!$canal || wa_entrant_pret()) $etape = 'aide';   // avec les messages reçus sur le +241, le lien arrive tout seul
 $titre = 'Mot de passe oublié — Poignée de Fer';
 require __DIR__ . '/inc/header.php';
 ?>
@@ -89,11 +89,19 @@ require __DIR__ . '/inc/header.php';
   <div class="auth">
     <h1>Mot de passe oublié</h1>
     <?php if ($etape === 'aide'): ?>
+      <?php if (wa_entrant_pret()): ?>
+      <p class="sub">Pas de panique : envoyez « <b><?= e(WA_MOT_CLE_MDP) ?></b> » sur WhatsApp <b>depuis le numéro de votre compte</b>. Vous recevez aussitôt un lien pour choisir un nouveau mot de passe, valable 30 minutes.</p>
+      <div class="f">
+        <a class="btn gold" href="<?= e(wa_lien_mdp()) ?>" target="_blank" rel="noopener">Recevoir mon lien sur WhatsApp</a>
+        <a class="btn ghost" href="connexion.php">Retour à la connexion</a>
+      </div>
+      <?php else: ?>
       <p class="sub">Pas de panique : écrivez-nous sur WhatsApp depuis le numéro de votre compte. Nous vous envoyons un lien pour choisir un nouveau mot de passe, en quelques minutes.</p>
       <div class="f">
         <a class="btn gold" href="<?= e(wa_lien('Bonjour ' . BOUTIQUE . ' 👋 J\'ai oublié le mot de passe de mon compte. Pouvez-vous m\'envoyer un lien pour le changer ?')) ?>" target="_blank" rel="noopener">Nous écrire sur WhatsApp</a>
         <a class="btn ghost" href="connexion.php">Retour à la connexion</a>
       </div>
+      <?php endif; ?>
     <?php elseif ($etape === 'code'): ?>
       <p class="sub">Si le numéro <b><?= e($_SESSION['reset_tel'] ?? '') ?></b> correspond à un compte, vous venez de recevoir un <b>code à 6 chiffres</b> par <?= wa_code_pret() ? 'WhatsApp' : 'SMS' ?>. Il est valable <?= WA_CODE_MINUTES ?> minutes.</p>
       <?php if ($codeTest && en_local()): ?><div class="msg ok"><b>Mode test (sur ton PC uniquement) :</b> aucun message n'est parti. Le code est <b><?= e($codeTest) ?></b>.</div><?php endif; ?>

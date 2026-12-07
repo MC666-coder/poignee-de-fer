@@ -58,13 +58,17 @@ require __DIR__ . '/inc/header.php';
       </label>
       <button class="btn gold" type="submit">Se connecter</button>
     </form>
-    <?php if (wa_code_pret() || (SMS_MODE === 'textbee' && TEXTBEE_API_KEY !== '' && TEXTBEE_DEVICE_ID !== '')): ?>
+    <?php if (!wa_entrant_pret() && (wa_code_pret() || (SMS_MODE === 'textbee' && TEXTBEE_API_KEY !== '' && TEXTBEE_DEVICE_ID !== ''))): ?>
       <p class="alt"><a href="mot-de-passe-oublie.php">Mot de passe oublié ?</a></p>
-    <?php else: // pas encore d'envoi automatique de code : le client nous écrit sur WhatsApp ?>
+    <?php else: // lien automatique par WhatsApp (+241), ou à défaut le client nous écrit au +33 ?>
       <div class="oubli">
         <b>Mot de passe oublié ?</b>
+        <?php if (wa_entrant_pret()): ?>
+        <span>Envoyez « <?= e(WA_MOT_CLE_MDP) ?> » sur WhatsApp <b>depuis le numéro de votre compte</b> : vous recevez aussitôt un lien pour en choisir un nouveau.</span>
+        <?php else: ?>
         <span>Écrivez-nous sur WhatsApp : nous vous envoyons un lien pour en choisir un nouveau, en quelques minutes.</span>
-        <a class="btn wa" href="<?= e(wa_lien('Bonjour ' . BOUTIQUE . ' 👋 J\'ai oublié le mot de passe de mon compte. Pouvez-vous m\'envoyer un lien pour le changer ?')) ?>" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z"/></svg>Nous écrire sur WhatsApp</a>
+        <?php endif; ?>
+        <a class="btn wa" href="<?= e(wa_entrant_pret() ? wa_lien_mdp() : wa_lien('Bonjour ' . BOUTIQUE . ' 👋 J\'ai oublié le mot de passe de mon compte. Pouvez-vous m\'envoyer un lien pour le changer ?')) ?>" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Z"/></svg><?= wa_entrant_pret() ? 'Recevoir mon lien sur WhatsApp' : 'Nous écrire sur WhatsApp' ?></a>
       </div>
     <?php endif; ?>
     <p class="alt">Pas encore de compte ? <a href="inscription.php?retour=<?= e(rawurlencode($retour)) ?>">Créer mon compte</a></p>

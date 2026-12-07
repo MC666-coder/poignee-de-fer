@@ -5,6 +5,7 @@ require_once __DIR__ . '/securite.php';
 require_once __DIR__ . '/produits.php';
 require_once __DIR__ . '/commandes.php';
 require_once __DIR__ . '/whatsapp.php';
+require_once __DIR__ . '/wa_entrant.php';
 require_once __DIR__ . '/historique.php';
 require_once __DIR__ . '/push.php';
 require_once __DIR__ . '/sauvegarde.php';

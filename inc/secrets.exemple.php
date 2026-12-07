@@ -25,4 +25,8 @@ return [
     // SMS textbee.dev
     'TEXTBEE_API_KEY' => '',
     'TEXTBEE_DEVICE_ID' => '',
+
+    // Messages reçus sur le +241 (webhook Meta)
+    'WA_APP_SECRET' => '',        // clé secrète de l'appli Meta
+    'WA_WEBHOOK_TOKEN' => '',     // mot au hasard, à recopier chez Meta
 ];

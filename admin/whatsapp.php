@@ -123,6 +123,17 @@ $libStatut = ['APPROVED' => ['Actif', 'tag-ok'], 'PENDING' => ["En cours d'exame
   </details>
 </section>
 
+<section class="panel" id="webhook">
+  <h2>Messages reçus sur le +241 <span class="<?= wa_entrant_pret() ? 'tag-ok' : 'tag-non' ?>"><?= wa_entrant_pret() ? 'Activé' : 'À configurer' ?></span></h2>
+  <p class="muted">Quand un client écrit « <?= e(WA_MOT_CLE_MDP) ?> » au +241, il reçoit tout seul un lien pour changer son mot de passe. Tout autre message reçoit une réponse « écrivez-nous au <?= e(tel_lisible(WHATSAPP)) ?> ».</p>
+  <table class="wa-etat">
+    <tr><td>Adresse à donner à Meta (URL de rappel)</td><td><code><?= e((url_site() ?: 'https://ton-domaine') . '/whatsapp-webhook.php') ?></code></td></tr>
+    <tr><td>Jeton de vérification</td><td><?= WA_WEBHOOK_TOKEN !== '' ? '<code>' . e(WA_WEBHOOK_TOKEN) . '</code>' : $etat(false, '', 'vide dans inc/secrets.php') ?></td></tr>
+    <tr><td>Clé secrète de l'appli (WA_APP_SECRET)</td><td><?= $etat(WA_APP_SECRET !== '', 'rempli (caché)', 'vide : à coller dans inc/secrets.php') ?></td></tr>
+  </table>
+  <p class="muted" style="margin-top:10px">Chez Meta : WhatsApp → Configuration → Webhook → « Modifier » : collez l'adresse et le jeton, validez, puis abonnez-vous au champ <b>messages</b>. La clé secrète se trouve dans Paramètres de l'app → De base. L'appli Meta doit être <b>publiée</b> (mode Live).</p>
+</section>
+
 <div class="tfa-grid">
   <section class="panel">
     <h2>1. Message de démonstration</h2>

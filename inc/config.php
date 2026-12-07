@@ -90,6 +90,11 @@ const MAIL_EXPEDITEUR = EMAIL_BOUTIQUE;    // adresse qui apparaît comme expéd
 //    bouton « Créer les 5 modèles chez Meta » (textes dans inc/whatsapp.php). Une étape dont le modèle
 //    n'est pas encore validé par Meta reste en mode bouton « Prévenir le client sur WhatsApp ».
 define('WA_CLOUD_TOKEN', secret_conf($SECRETS, 'WA_CLOUD_TOKEN', ''));   // jeton permanent : dans inc/secrets.php
+// Messages REÇUS sur le +241 (webhook Meta) : mot de passe oublié par WhatsApp et renvoi vers le +33.
+// Adresse à donner à Meta : https://ton-domaine/whatsapp-webhook.php (WhatsApp → Configuration → Webhook, champ « messages »)
+define('WA_APP_SECRET', secret_conf($SECRETS, 'WA_APP_SECRET', ''));        // clé secrète de l'appli Meta : dans inc/secrets.php
+define('WA_WEBHOOK_TOKEN', secret_conf($SECRETS, 'WA_WEBHOOK_TOKEN', ''));  // jeton de vérification : dans inc/secrets.php
+const WA_NUMERO_AUTO = '24105359583';   // le numéro relié à l'API (+241 05 35 95 83), auquel le client écrit « MOT DE PASSE »
 const WA_CLOUD_PHONE_ID = '1494306240432525';   // +241 05 35 95 83 (numéro réservé à l'API)
 const WA_CLOUD_VERSION  = 'v23.0';   // version de l'API Graph de Meta (à remonter quand Meta l'annonce)
 const WA_CLOUD_LANGUE   = 'fr';
