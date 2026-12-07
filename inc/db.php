@@ -13,9 +13,16 @@ function db(): PDO {
             $auto = 'INTEGER PRIMARY KEY AUTOINCREMENT';
             $tail = '';
         } else {
-            $pdo = new PDO('mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';charset=utf8mb4', DB_USER, DB_PASS, $opt);
-            $pdo->exec('CREATE DATABASE IF NOT EXISTS `' . DB_NAME . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
-            $pdo->exec('USE `' . DB_NAME . '`');
+            // Connexion directe à la base (chez l'hébergeur, on n'a pas le droit de créer une base : elle existe déjà)
+            try {
+                $pdo = new PDO('mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';dbname=' . DB_NAME . ';charset=utf8mb4', DB_USER, DB_PASS, $opt);
+            } catch (PDOException $e) {
+                // Sur ton PC uniquement : base absente (erreur 1049) -> on la crée
+                if (!(function_exists('en_local') && en_local() && str_contains($e->getMessage(), '1049'))) throw $e;
+                $pdo = new PDO('mysql:host=' . DB_HOST . ';port=' . DB_PORT . ';charset=utf8mb4', DB_USER, DB_PASS, $opt);
+                $pdo->exec('CREATE DATABASE IF NOT EXISTS `' . DB_NAME . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+                $pdo->exec('USE `' . DB_NAME . '`');
+            }
             $auto = 'INT UNSIGNED AUTO_INCREMENT PRIMARY KEY';
             $tail = ' ENGINE=InnoDB DEFAULT CHARSET=utf8mb4';
         }
