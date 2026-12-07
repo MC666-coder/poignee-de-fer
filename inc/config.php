@@ -73,7 +73,7 @@ define('TEXTBEE_DEVICE_ID', secret_conf($SECRETS, 'TEXTBEE_DEVICE_ID', ''));
 //   · Hostinger (e-mail pro) : SMTP_HOTE = 'smtp.hostinger.com',  port 465 + 'ssl'  (ou 587 + 'tls')
 //   · LWS (e-mail pro)       : SMTP_HOTE = 'mail.ton-domaine.com', port 465 + 'ssl' (ou 587 + 'tls')
 //   · InfinityFree (gratuit) : seul le port 587 est ouvert → 587 + 'tls' (avec Gmail par exemple)
-const MAIL_MODE = 'test';                  // 'test' ou 'smtp'
+const MAIL_MODE = 'smtp';                  // 'test' ou 'smtp'
 const SMTP_HOTE = 'smtp.gmail.com';        // serveur d'envoi
 const SMTP_PORT = 465;                     // 465 (SSL direct) ou 587 (STARTTLS)
 const SMTP_SECURITE = 'ssl';               // 'ssl' avec 465, 'tls' avec 587
