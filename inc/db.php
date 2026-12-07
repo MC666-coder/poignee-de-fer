@@ -112,6 +112,11 @@ function db(): PDO {
     // Double authentification : clé de l'application, dernier code utilisé, codes de secours (empreintes)
     foreach (['totp_cle' => 'VARCHAR(64) NULL', 'totp_actif' => 'TINYINT NOT NULL DEFAULT 0', 'totp_dernier' => 'BIGINT NOT NULL DEFAULT 0', 'codes_secours' => 'TEXT NULL'] as $col => $type)
         if (!colonne_existe($pdo, 'admins', $col)) $pdo->exec("ALTER TABLE admins ADD COLUMN $col $type");
+    // Rôles : « principal » (la développeuse : voit tout) et « associe » (gestion de la boutique, sans réglages techniques)
+    if (!colonne_existe($pdo, 'admins', 'role')) {
+        $pdo->exec("ALTER TABLE admins ADD COLUMN role VARCHAR(12) NOT NULL DEFAULT 'associe'");
+        $pdo->exec("UPDATE admins SET role = 'principal' WHERE id = (SELECT m FROM (SELECT MIN(id) m FROM admins) t)");   // le premier compte créé
+    }
     $pdo->exec("CREATE TABLE IF NOT EXISTS appareils_confiance (
         id $auto,
         admin_id INT NOT NULL,
@@ -133,7 +138,7 @@ function db(): PDO {
     )$tail");
     // Compte de démo « demo / demo » : créé uniquement sur ton PC, jamais sur le site en ligne
     if (function_exists('en_local') && en_local() && !$pdo->query('SELECT COUNT(*) FROM admins')->fetchColumn()) {
-        $pdo->prepare('INSERT INTO admins (identifiant, mot_de_passe, cree_le) VALUES (?, ?, ?)')
+        $pdo->prepare("INSERT INTO admins (identifiant, mot_de_passe, cree_le, role) VALUES (?, ?, ?, 'principal')")   // le 1er compte devient la développeuse
             ->execute(['demo', password_hash('demo', PASSWORD_DEFAULT), date('Y-m-d H:i:s')]);
     }
 

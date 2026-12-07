@@ -96,6 +96,19 @@ function double_auth_requise(array $a): bool {
     return !($a['identifiant'] === 'demo' && en_local());
 }
 
+// Rôle « principal » (la développeuse) : voit tout. Rôle « associe » : gestion de la boutique, sans réglages techniques.
+function est_principal(?array $a = null): bool {
+    $a = $a ?? admin_moi();
+    return $a && (($a['role'] ?? 'associe') === 'principal');
+}
+
+// Page réservée à l'admin principal : l'associé est renvoyé au tableau de bord
+function exiger_principal(): array {
+    $a = exiger_admin();
+    if (!est_principal($a)) { flash("Cette page est réservée à l'admin principal."); rediriger('index.php'); }
+    return $a;
+}
+
 function exiger_admin(bool $sansDoubleAuth = false): array {
     $a = admin_moi();
     if (!$a) { unset($_SESSION['admin']); rediriger('connexion.php'); }
@@ -150,7 +163,7 @@ function flash(?string $m = null): ?string {
 
 function admin_haut(string $titre, string $actif = ''): void {
     $moi = admin_moi();
-    $config = $moi && !equipe_prete();
+    $config = $moi && !equipe_prete() && est_principal($moi);
     ?><!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -185,7 +198,7 @@ function admin_haut(string $titre, string $actif = ''): void {
     <a href="promotions.php" class="<?= $actif === 'promotions' ? 'on' : '' ?>">Promotions</a>
     <a href="application.php" class="<?= $actif === 'application' ? 'on' : '' ?>">Application</a>
     <a href="whatsapp.php" class="<?= $actif === 'whatsapp' ? 'on' : '' ?>">WhatsApp</a>
-    <a href="sauvegardes.php" class="<?= $actif === 'sauvegardes' ? 'on' : '' ?>">Sauvegardes</a>
+    <?php if (est_principal($moi)): ?><a href="sauvegardes.php" class="<?= $actif === 'sauvegardes' ? 'on' : '' ?>">Sauvegardes</a><?php endif; ?>
     <a href="securite.php" class="<?= $actif === 'securite' ? 'on' : '' ?>">Sécurité<?php if (!$moi['totp_actif'] && double_auth_requise($moi)): ?> <span class="dot"></span><?php endif; ?></a>
     <a href="../index.php">Voir le site ↗</a>
   </nav>
@@ -218,7 +231,7 @@ function admin_haut(string $titre, string $actif = ''): void {
 <?php if ($config && $actif !== 'config'): ?>
   <div class="msg err">La configuration des accès n'est pas terminée. <a href="configuration.php" style="color:inherit">Terminer la configuration</a></div>
 <?php endif; ?>
-<?php if ($moi && ($pb = reglages_a_corriger())): ?>
+<?php if ($moi && est_principal($moi) && ($pb = reglages_a_corriger())): ?>
   <div class="msg err"><b>Réglages de sécurité à corriger pour le site en ligne (inc/config.php et inc/secrets.php) :</b><ul style="margin:6px 0 0;padding-left:20px"><?php foreach ($pb as $l): ?><li><?= e($l) ?></li><?php endforeach; ?></ul></div>
 <?php endif; ?>
 <?php if ($f = flash()): ?><div class="msg ok"><?= $f ?></div><?php endif; ?>

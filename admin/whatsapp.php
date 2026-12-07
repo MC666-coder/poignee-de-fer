@@ -4,6 +4,37 @@
 require __DIR__ . '/_base.php';
 $moi = exiger_admin();
 
+// ---------- Associé : uniquement l'état des envois (lecture seule), aucun réglage ni test ----------
+if (!est_principal($moi)) {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') rediriger('whatsapp.php');
+    $liste = array_column(wa_statuts_modeles()['liste'] ?? [], 'status', 'name');
+    $actifs = count(array_filter(WA_MODELES, fn($n) => ($liste[$n] ?? '') === 'APPROVED'));
+    $etats = [
+        ['Messages WhatsApp automatiques', 'Suivi des commandes envoyé aux clients à chaque étape (depuis le +241)',
+            $actifs === count(WA_MODELES) && WA_CLOUD_TOKEN !== '', $actifs === count(WA_MODELES) ? 'Activés (' . $actifs . '/' . count(WA_MODELES) . ')' : 'Activés en partie (' . $actifs . '/' . count(WA_MODELES) . ')'],
+        ['Mot de passe oublié par WhatsApp', 'Le client envoie « ' . WA_MOT_CLE_MDP . ' » au +241 et reçoit son lien tout seul',
+            wa_entrant_pret(), wa_entrant_pret() ? 'Activé' : 'Pas encore activé'],
+        ['SMS', 'Envoi de codes par SMS (textbee)',
+            sms_pret(), sms_pret() ? 'Activés' : 'Non utilisés'],
+        ['E-mails', 'Codes de connexion, alertes et mot de passe oublié des admins',
+            MAIL_MODE === 'smtp' && SMTP_MOT_DE_PASSE !== '', MAIL_MODE === 'smtp' && SMTP_MOT_DE_PASSE !== '' ? 'Activés' : 'Désactivés'],
+    ];
+    admin_haut('WhatsApp', 'whatsapp'); ?>
+<h1 class="t">Messages et notifications</h1>
+<p class="lead">L'état des envois automatiques de la boutique. Les réglages sont gérés par l'admin principal.</p>
+<section class="panel">
+  <table class="wa-etat">
+    <?php foreach ($etats as [$titre, $detail, $ok, $txt]): ?>
+      <tr><td><b><?= e($titre) ?></b><br><small class="muted"><?= e($detail) ?></small></td>
+        <td><span class="<?= $ok ? 'tag-ok' : 'tag-non' ?>"><?= e($txt) ?></span></td></tr>
+    <?php endforeach; ?>
+  </table>
+  <p class="muted" style="margin-top:12px">Un problème ? Prévenez l'admin principal.</p>
+</section>
+<?php admin_bas();
+    exit;
+}
+
 $res = null;
 $v = ['indicatif' => '241', 'numero' => '', 'etape' => 'traitement'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

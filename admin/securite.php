@@ -30,6 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = (string)($_POST['action'] ?? '');
     $code = (string)($_POST['code'] ?? '');
     if (!csrf_ok()) $err = 'La page a expiré. Réessayez.';
+    elseif ($action === 'mail_test' && !est_principal($moi)) $err = "Cette action est réservée à l'admin principal.";
     elseif ($action === 'mail_test') {
         // vérifie les réglages e-mail (SMTP) en écrivant à l'adresse de l'admin connecté
         if (empty($moi['email'])) $err = 'Votre compte n\'a pas d\'adresse e-mail.';
@@ -166,6 +167,7 @@ admin_haut('Sécurité', 'securite');
   <form method="post" style="margin-top:12px"><?= csrf_field() ?><input type="hidden" name="action" value="oublier"><button class="sbtn red" type="submit">Retirer tous les appareils</button></form>
   <?php endif; ?>
 </section>
+<?php if (est_principal($moi)): // réglages des e-mails : admin principal uniquement ?>
 <section class="panel" id="emails">
   <h2>E-mails du site</h2>
   <p class="muted">Ils servent aux codes de connexion envoyés par e-mail, aux alertes « nouvelle connexion » et au « mot de passe oublié ». Réglages dans <code>inc/config.php</code> (MAIL_MODE et SMTP_…).</p>
@@ -178,5 +180,6 @@ admin_haut('Sécurité', 'securite');
   <form method="post" style="margin-top:14px"><?= csrf_field() ?><input type="hidden" name="action" value="mail_test">
     <button class="sbtn" type="submit" style="min-height:44px">M'envoyer un e-mail de test<?= $moi['email'] ? ' (' . e($moi['email']) . ')' : '' ?></button></form>
 </section>
+<?php endif; ?>
 <script src="<?= asset('admin/admin.js', '../') ?>"></script>
 <?php admin_bas();

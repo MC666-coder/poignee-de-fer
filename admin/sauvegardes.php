@@ -2,7 +2,7 @@
 // Page « Sauvegardes » : sauvegardes automatiques de la base, téléchargement et sauvegarde immédiate.
 // Réservée aux admins avec double authentification (une sauvegarde contient les données des clients).
 require __DIR__ . '/_base.php';
-$moi = exiger_admin();
+$moi = exiger_principal();   // réservé à l'admin principal
 
 // Téléchargement d'une sauvegarde
 if (isset($_GET['telecharger'])) {
