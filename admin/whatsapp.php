@@ -154,6 +154,24 @@ $libStatut = ['APPROVED' => ['Actif', 'tag-ok'], 'PENDING' => ["En cours d'exame
   </details>
 </section>
 
+<?php $livraisons = array_reverse(json_decode((string)reglage('wa_livraisons'), true) ?: [], true); ?>
+<section class="panel" id="livraisons">
+  <h2>Derniers messages envoyés</h2>
+  <p class="muted">L'état que Meta renvoie pour chaque message : <b>Envoyé</b> (parti de chez Meta), <b>Livré</b> (arrivé sur le téléphone), <b>Lu</b>, ou <b>Échec</b> avec la raison. Nécessite le webhook ci-dessous.</p>
+  <?php if (!$livraisons): ?>
+    <p class="muted"><?= wa_entrant_pret() ? 'Aucun état reçu pour l\'instant. Faites un envoi de test : il apparaîtra ici en quelques secondes.' : 'Configurez le webhook ci-dessous pour voir ici si chaque message est bien livré.' ?></p>
+  <?php else: ?>
+    <table class="wa-etat">
+      <?php foreach ($livraisons as $l): $cls = ['failed' => 'tag-ko', 'sent' => 'tag-non'][$l['etat']] ?? 'tag-ok'; $expl = wa_explication_echec($l['erreur'] ?? null); ?>
+        <tr><td><b><?= e(tel_lisible($l['a'])) ?></b> <small class="muted">· <?= e(date('d/m H:i', $l['t'])) ?></small>
+          <?php if (!empty($l['erreur'])): ?><br><small style="color:var(--err)"><?= e($l['erreur']) ?></small><?php endif; ?>
+          <?php if ($expl): ?><br><small class="muted"><?= e($expl) ?></small><?php endif; ?></td>
+          <td><span class="<?= $cls ?>"><?= e(WA_ETATS_LIVRAISON[$l['etat']] ?? $l['etat']) ?></span></td></tr>
+      <?php endforeach; ?>
+    </table>
+  <?php endif; ?>
+</section>
+
 <section class="panel" id="webhook">
   <h2>Messages reçus sur le +241 <span class="<?= wa_entrant_pret() ? 'tag-ok' : 'tag-non' ?>"><?= wa_entrant_pret() ? 'Activé' : 'À configurer' ?></span></h2>
   <p class="muted">Quand un client écrit « <?= e(WA_MOT_CLE_MDP) ?> » au +241, il reçoit tout seul un lien pour changer son mot de passe. Tout autre message reçoit une réponse « écrivez-nous au <?= e(tel_lisible(WHATSAPP)) ?> ».</p>

@@ -95,3 +95,43 @@ function wa_traiter_message(string $de, string $texte, string $idMessage, bool $
 
 // Lien wa.me vers le +241 avec « MOT DE PASSE » déjà écrit (bouton du site)
 function wa_lien_mdp(): string { return 'https://wa.me/' . WA_NUMERO_AUTO . '?text=' . rawurlencode(WA_MOT_CLE_MDP); }
+
+// ---------- États de livraison renvoyés par Meta (envoyé, livré, lu, échec) ----------
+// On garde les 30 derniers messages envoyés, pour voir dans admin > WhatsApp pourquoi un message n'arrive pas.
+const WA_ETATS_LIVRAISON = ['sent' => 'Envoyé', 'delivered' => 'Livré', 'read' => 'Lu', 'failed' => 'Échec'];
+function wa_noter_statut(array $s): void {
+    $id = (string)($s['id'] ?? '');
+    $etat = (string)($s['status'] ?? '');
+    if ($id === '' || !isset(WA_ETATS_LIVRAISON[$etat])) return;
+    $liste = json_decode((string)reglage('wa_livraisons'), true) ?: [];
+    $ancien = $liste[$id] ?? null;
+    // un accusé arrivé en retard (« envoyé » après « lu ») ne fait pas reculer l'état
+    $ordre = ['sent' => 1, 'delivered' => 2, 'read' => 3, 'failed' => 4];
+    if ($ancien && $ordre[$ancien['etat']] > $ordre[$etat]) return;
+    $err = $s['errors'][0] ?? null;
+    unset($liste[$id]);
+    $liste[$id] = [
+        'etat' => $etat,
+        'a' => preg_replace('/\D+/', '', (string)($s['recipient_id'] ?? '')),
+        't' => (int)($s['timestamp'] ?? time()),
+        'erreur' => $err ? trim(($err['code'] ?? '') . ' · ' . ($err['title'] ?? '') . (isset($err['error_data']['details']) ? ' — ' . $err['error_data']['details'] : ''), ' ·') : null,
+    ];
+    if (count($liste) > 30) $liste = array_slice($liste, -30, null, true);
+    reglage('wa_livraisons', json_encode($liste, JSON_UNESCAPED_UNICODE));
+}
+// Explication en clair des codes d'échec les plus courants
+function wa_explication_echec(?string $erreur): string {
+    $code = (int)$erreur;
+    return [
+        131042 => 'Problème de paiement chez Meta : ajoutez ou vérifiez la carte bancaire (WhatsApp Manager → Paramètres de paiement).',
+        131026 => "Message impossible à livrer : ce numéro n'a pas WhatsApp, ou n'a pas accepté les nouvelles conditions de WhatsApp.",
+        131047 => 'Plus de 24 h sans message du client : seul un modèle validé peut être envoyé.',
+        131049 => 'Meta a choisi de ne pas livrer ce message (limite de messages marketing pour ce client). Réessayez plus tard.',
+        131050 => "Le client a bloqué les messages marketing de l'entreprise.",
+        131056 => 'Trop de messages envoyés au même numéro en peu de temps.',
+        130472 => "Numéro du client intégré à une expérience de Meta : message non livré. Rien à faire de notre côté.",
+        131031 => 'Compte WhatsApp Business bloqué ou restreint : voir WhatsApp Manager.',
+        132001 => "Modèle introuvable ou pas encore actif dans cette langue.",
+        368    => 'Compte temporairement bloqué par Meta pour non-respect des règles.',
+    ][$code] ?? '';
+}

@@ -25,7 +25,11 @@ foreach ($d['entry'] ?? [] as $entree) {
     foreach ($entree['changes'] ?? [] as $chg) {
         $v = $chg['value'] ?? [];
         if (($v['metadata']['phone_number_id'] ?? '') !== WA_CLOUD_PHONE_ID) continue;   // un autre numéro : pas pour nous
-        foreach ($v['messages'] ?? [] as $m) {                                            // (les accusés de lecture sont ignorés)
+        // États de livraison des messages envoyés (envoyé, livré, lu, échec) : visibles dans admin > WhatsApp
+        foreach ($v['statuses'] ?? [] as $s) {
+            try { wa_noter_statut($s); } catch (Throwable $e) { error_log('Webhook WhatsApp (statut) : ' . $e->getMessage()); }
+        }
+        foreach ($v['messages'] ?? [] as $m) {
             try {
                 $texte = $m['type'] === 'text' ? (string)($m['text']['body'] ?? '')
                        : ($m['type'] === 'button' ? (string)($m['button']['text'] ?? '') : '');
