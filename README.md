@@ -195,7 +195,7 @@ Les envois WhatsApp et les e-mails restent désactivés tant que les jetons ne s
 
 ## Auteur
 
-**MBOUROU Claude Marvine** — développeur full stack PHP
+**MBOUROU Claude Marvine** — étudiant en informatique
 Conception, base de données, back-end, front-end, intégration WhatsApp Cloud API et mise en production.
 
 [GitHub](https://github.com/MC666-coder) · [LinkedIn](https://linkedin.com/in/claude-marvine-mbourou-ab05a12b7)
