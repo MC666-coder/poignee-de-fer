@@ -24,3 +24,6 @@ node_modules/
 
 # ---- Fiches et documents à partager (hors site) ----
 partage/
+
+# Mode d emploi interne (reste sur le PC, jamais sur GitHub)
+LISEZMOI.txt
