@@ -16,7 +16,7 @@ LES DEUX NUMÉROS WHATSAPP
   Ne jamais installer WhatsApp avec la puce +241.
 
 COMPTES ADMIN ET RÔLES
-- claude_MM : admin PRINCIPAL (développeuse) : voit tout.
+- claude_MM : admin PRINCIPAL (développeur) : voit tout.
 - Mr_light : ASSOCIÉ : tableau de bord, catalogue, coffrets, promotions, application, sa sécurité ;
   page WhatsApp en lecture seule. Sauvegardes, configuration des comptes et réglages techniques : cachés.
 - Double vérification obligatoire (Google Authenticator ou code par e-mail) + 10 codes de secours.
