@@ -188,7 +188,7 @@ $libStatut = ['APPROVED' => ['Actif', 'tag-ok'], 'PENDING' => ["En cours d'exame
     <h2>1. Message de démonstration</h2>
     <p class="muted">Envoie le modèle « hello_world » de Meta (en anglais, déjà validé). Avec le numéro de test de Meta, le destinataire doit d'abord être ajouté dans la liste « To » de l'application Meta.</p>
     <form class="f" method="post" autocomplete="off"><?= csrf_field() ?><input type="hidden" name="action" value="hello">
-      <div class="tel"><select name="indicatif" aria-label="Indicatif"><?php foreach (INDICATIFS as $k => $l): ?><option value="<?= $k ?>" <?= $v['indicatif'] == $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
+      <div class="tel"><select name="indicatif" aria-label="Indicatif"><?= options_indicatifs((string)$v['indicatif']) ?></select>
         <input name="numero" type="tel" inputmode="tel" placeholder="77 12 34 56" value="<?= e($v['numero']) ?>" required aria-label="Numéro WhatsApp"></div>
       <button class="btn gold" type="submit">Envoyer « hello_world »</button>
     </form>
@@ -198,7 +198,7 @@ $libStatut = ['APPROVED' => ['Actif', 'tag-ok'], 'PENDING' => ["En cours d'exame
     <p class="muted">Envoie le vrai modèle d'une étape, avec une commande fictive : CMD-1042 · Montre de test · 85 000 FCFA.</p>
     <form class="f" method="post" autocomplete="off"><?= csrf_field() ?><input type="hidden" name="action" value="etape">
       <select name="etape" aria-label="Étape"><?php foreach (ETAPES_CLIENT as $k => $lib): ?><option value="<?= $k ?>" <?= $v['etape'] === $k ? 'selected' : '' ?>><?= e($lib) ?></option><?php endforeach; ?></select>
-      <div class="tel"><select name="indicatif" aria-label="Indicatif"><?php foreach (INDICATIFS as $k => $l): ?><option value="<?= $k ?>" <?= $v['indicatif'] == $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
+      <div class="tel"><select name="indicatif" aria-label="Indicatif"><?= options_indicatifs((string)$v['indicatif']) ?></select>
         <input name="numero" type="tel" inputmode="tel" placeholder="77 12 34 56" value="<?= e($v['numero']) ?>" required aria-label="Numéro WhatsApp"></div>
       <button class="btn gold" type="submit">Envoyer le message de l'étape</button>
     </form>
@@ -207,7 +207,7 @@ $libStatut = ['APPROVED' => ['Actif', 'tag-ok'], 'PENDING' => ["En cours d'exame
     <h2>3. Client qui a oublié son mot de passe</h2>
     <p class="muted">Tapez le numéro de son compte : le site crée un lien sécurisé (valable 30 min), que vous lui envoyez depuis le WhatsApp de la boutique. Utile tant que le code automatique n'est pas validé par Meta.</p>
     <form class="f" method="post" autocomplete="off"><?= csrf_field() ?><input type="hidden" name="action" value="lien_mdp">
-      <div class="tel"><select name="indicatif" aria-label="Indicatif"><?php foreach (INDICATIFS as $k => $l): ?><option value="<?= $k ?>" <?= $v['indicatif'] == $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
+      <div class="tel"><select name="indicatif" aria-label="Indicatif"><?= options_indicatifs((string)$v['indicatif']) ?></select>
         <input name="numero" type="tel" inputmode="tel" placeholder="77 12 34 56" required aria-label="Numéro du client"></div>
       <button class="btn gold" type="submit">Créer le lien</button>
     </form>

@@ -48,7 +48,7 @@ require __DIR__ . '/inc/header.php';
       <label>Numéro WhatsApp
         <div class="tel">
           <select name="indicatif" aria-label="Indicatif du pays">
-            <?php foreach (INDICATIFS as $k => $l): ?><option value="<?= $k ?>" <?= $v['indicatif'] == $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?>
+            <?= options_indicatifs((string)$v['indicatif']) ?>
           </select>
           <input name="numero" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="77 12 34 56" required value="<?= e($v['numero']) ?>">
         </div>

@@ -54,17 +54,19 @@ function connecter(int $id): void {
     db()->prepare('UPDATE clients SET derniere_connexion = ? WHERE id = ?')->execute([now(), $id]);
 }
 
-// Indicatifs proposés dans les formulaires
-const INDICATIFS = ['241' => '+241 Gabon', '33' => '+33 France', '237' => '+237 Cameroun', '242' => '+242 Congo', '240' => '+240 Guinée éq.', '225' => "+225 Côte d'Ivoire", '221' => '+221 Sénégal'];
+// Indicatifs proposés dans les formulaires : tous les pays (inc/indicatifs.php)
+require_once __DIR__ . '/indicatifs.php';
 
 // Numéro au format international sans + (ex. 24177123456)
 function normaliser_tel(string $indicatif, string $numero): ?string {
+    $indicatif = indicatif_de($indicatif);   // « GA » (menu du site) ou « 241 » (admin) : même résultat
     $n = preg_replace('/\D+/', '', $numero);
     if (str_starts_with(trim($numero), '+') || str_starts_with($n, '00')) {
         $n = ltrim($n, '0');                 // numéro déjà international
     } else {
         if (!isset(INDICATIFS[$indicatif])) return null;
-        if ($indicatif === '33') $n = ltrim($n, '0');
+        // le 0 national (« 06… » en France, « 0470… » en Belgique) disparaît après l'indicatif, sauf là où il fait partie du numéro
+        if (!in_array($indicatif, INDICATIFS_GARDENT_ZERO, true)) $n = ltrim($n, '0');
         $n = $indicatif . $n;
     }
     return (strlen($n) >= 9 && strlen($n) <= 15) ? $n : null;
@@ -79,8 +81,10 @@ function variantes_tel(?string $tel): array {
 }
 
 function tel_lisible(string $n): string {
-    foreach (array_keys(INDICATIFS) as $i) {
-        if (str_starts_with($n, (string)$i)) {
+    $codes = array_map('strval', array_keys(INDICATIFS));
+    usort($codes, fn($a, $b) => strlen($b) <=> strlen($a));   // le plus long d'abord, par sécurité, si un indicatif en prolongeait un autre
+    foreach ($codes as $i) {
+        if (str_starts_with($n, $i)) {
             $r = substr($n, strlen((string)$i));
             $t = $i == 33 ? 1 : (strlen($r) % 2 ? 3 : 0);
             return '+' . $i . ' ' . ($t ? substr($r, 0, $t) . ' ' : '') . trim(chunk_split(substr($r, $t), 2, ' '));

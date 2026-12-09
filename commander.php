@@ -111,10 +111,11 @@ require __DIR__ . '/inc/header.php';
         <label>Numéro WhatsApp
           <div class="tel">
             <select name="indicatif" aria-label="Indicatif du pays">
-              <?php foreach (INDICATIFS as $k => $l): ?><option value="<?= $k ?>" <?= $v['indicatif'] == $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?>
+              <?= options_indicatifs((string)$v['indicatif']) ?>
             </select>
             <input name="numero" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="77 12 34 56" required value="<?= e($v['numero']) ?>">
           </div>
+          <small class="note-tel">Numéro de n'importe quel pays · livraison à Libreville et environs</small>
         </label>
         <label>Votre nom <input name="nom" autocomplete="name" required maxlength="120" value="<?= e($v['nom']) ?>"></label>
         <label>Quartier <span class="opt">(facultatif)</span><input name="quartier" maxlength="120" placeholder="Louis, Akanda, Nzeng-Ayong…" value="<?= e($v['quartier']) ?>"></label>
