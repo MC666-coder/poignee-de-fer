@@ -31,6 +31,9 @@ $urlPage = $racine . '/' . basename($_SERVER['SCRIPT_NAME'] ?? 'index.php');   /
 <meta property="og:image:alt" content="Poignée de Fer : montres pour lui et pour elle à Libreville">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="<?= e($accueil ? $racine . '/' : $urlPage) ?>">
+<?php if ($accueil): // preuve de propriété pour Google Search Console : ne pas supprimer ?>
+<meta name="google-site-verification" content="-_0tulG31eFDW7WxtWdgOS4JjcuThQ8mMKSaI1kFWhk">
+<?php endif; ?>
 <link rel="icon" type="image/png" href="img/icone.png">
 <link rel="apple-touch-icon" href="img/icone-apple.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
