@@ -96,7 +96,7 @@ function double_auth_requise(array $a): bool {
     return !($a['identifiant'] === 'demo' && en_local());
 }
 
-// Rôle « principal » (la développeuse) : voit tout. Rôle « associe » : gestion de la boutique, sans réglages techniques.
+// Rôle « principal » (le développeur) : voit tout. Rôle « associe » : gestion de la boutique, sans réglages techniques.
 function est_principal(?array $a = null): bool {
     $a = $a ?? admin_moi();
     return $a && (($a['role'] ?? 'associe') === 'principal');

@@ -2,7 +2,7 @@
 // Configuration des 2 accès admin. Une fois terminée, cette page disparaît.
 require __DIR__ . '/_base.php';
 $moi = exiger_admin();
-if (!est_principal($moi)) { flash("Cette page est réservée à l'admin principal."); rediriger('index.php'); }   // comptes admin : réservé à la développeuse
+if (!est_principal($moi)) { flash("Cette page est réservée à l'admin principal."); rediriger('index.php'); }   // comptes admin : réservé au développeur
 if (equipe_prete()) rediriger('index.php');
 
 $err = '';
