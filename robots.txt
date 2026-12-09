@@ -7,3 +7,5 @@ Disallow: /mes-commandes.php
 Disallow: /reinitialiser.php
 Disallow: /whatsapp-webhook.php
 Disallow: /api.php
+
+Sitemap: https://poigneedefer.fr/sitemap.xml
