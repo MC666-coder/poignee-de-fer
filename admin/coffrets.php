@@ -133,14 +133,16 @@ admin_haut('Coffrets', 'coffrets');
     </div>
     <div>
       <div style="font-size:14px;font-weight:500;margin-bottom:8px">Montres du coffret <span class="opt">(de <?= COFFRET_MIN ?> à <?= COFFRET_MAX ?>)</span></div>
+      <input type="search" id="cf-cherche" class="p-cherche" placeholder="Rechercher une montre : nom, référence, pour lui ou pour elle" aria-label="Rechercher une montre" autocomplete="off">
       <div class="cf-pick" id="cf-pick">
         <?php foreach ($montres as $m): ?>
-          <label class="cf-m"><input type="checkbox" name="montres[]" value="<?= e($m['ref']) ?>" data-prix="<?= (int)$m['prix'] ?>" <?= in_array($m['ref'], $v['montres'], true) ? 'checked' : '' ?>>
-            <?php if ($m['img']): ?><img src="../<?= e($m['img']) ?>" alt=""><?php else: ?><span class="noimg"></span><?php endif; ?>
+          <label class="cf-m" data-cherche="<?= e(nom_court($m['nom']) . ' ' . $m['nom'] . ' ' . $m['ref'] . ' ' . (CATEGORIES[$m['cat']] ?? '')) ?>"><input type="checkbox" name="montres[]" value="<?= e($m['ref']) ?>" data-prix="<?= (int)$m['prix'] ?>" <?= in_array($m['ref'], $v['montres'], true) ? 'checked' : '' ?>>
+            <?php if ($m['img']): ?><img src="../<?= e($m['img']) ?>" alt="" loading="lazy"><?php else: ?><span class="noimg"></span><?php endif; ?>
             <span><b><?= e(nom_court($m['nom'])) ?></b><small><?= e(CATEGORIES[$m['cat']] ?? $m['cat']) ?> · <?= fcfa((int)$m['prix']) ?></small></span>
           </label>
         <?php endforeach; ?>
       </div>
+      <p class="cf-aucune" id="cf-aucune" hidden>Aucune montre ne correspond à cette recherche.</p>
     </div>
     <div class="two-col">
       <label>Remise du coffret (%) <input name="remise" id="cf-remise" type="number" min="0" max="50" inputmode="numeric" value="<?= (int)$v['remise'] ?>"></label>
@@ -196,6 +198,18 @@ admin_haut('Coffrets', 'coffrets');
       : `<span>${c.length} montres · séparément ${f(somme)}</span><b>Prix du coffret : ${f(prix)}</b><span>Le client économise ${f(somme - prix)}</span>`;
   };
   pick.addEventListener("change", maj); remise.addEventListener("input", maj); maj();
+  // Recherche dans les montres (sans accents ni majuscules) ; les montres cochées restent toujours visibles
+  const plat = t => String(t || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const cherche = document.getElementById("cf-cherche"), aucune = document.getElementById("cf-aucune");
+  cherche.addEventListener("input", () => {
+    const mots = plat(cherche.value).split(/\s+/).filter(Boolean);
+    let n = 0;
+    pick.querySelectorAll(".cf-m").forEach(l => {
+      const ok = l.querySelector("input").checked || mots.every(m => plat(l.dataset.cherche).includes(m));
+      l.hidden = !ok; if (ok) n++;
+    });
+    aucune.hidden = n > 0;
+  });
 }
 </script>
 <script src="<?= asset('assets/js/app.js', '../') ?>"></script>

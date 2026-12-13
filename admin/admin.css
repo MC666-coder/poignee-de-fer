@@ -8,9 +8,21 @@ body.adm{background:#0c1020;min-height:100svh}
 .adm .side nav a:hover{background:rgba(255,255,255,.05)}
 .adm .side nav a.on{background:rgba(214,162,124,.14);color:var(--gold2)}
 .adm .dot{width:8px;height:8px;border-radius:50%;background:var(--err)}
-.adm .who{margin-top:auto;font-size:14px;color:var(--soft);display:grid;gap:4px}
-.adm .who span{color:var(--ivory);font-weight:700}
-.adm .who a{color:var(--gold2)}
+/* badge de connexion (style E) : avatar, rôle, minuteur de session, bouton rouge */
+.adm .who{margin-top:auto;padding:12px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);--anneau:#f0c9a4}
+.adm .who.associe{--anneau:#a9c4ff}
+.who-id{display:flex;align-items:center;gap:10px}
+.who-id b{display:block;color:var(--ivory);font-weight:700;font-size:14px;line-height:1.2;overflow-wrap:anywhere}
+.who-id small{color:var(--soft);font-size:12px}
+.who-on{color:#3ecf7a}
+.who-av{width:38px;height:38px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;background:var(--anneau);color:#14182b;font-weight:700;font-size:14px;box-shadow:0 0 0 2px #0a0d1b,0 0 0 4px var(--anneau)}
+.who-bar{height:4px;border-radius:2px;background:rgba(255,255,255,.08);overflow:hidden;margin:12px 0 5px}
+.who-bar i{display:block;height:100%;width:100%;border-radius:2px;background:#f0c9a4;transition:width .4s,background .3s}
+.who-t{display:block;font-size:11px;color:var(--soft);line-height:1.4}
+.who.bas .who-bar i{background:#ffb35c}
+.who.bas .who-t{color:#ffb35c}
+.adm .who .who-out{display:flex;align-items:center;justify-content:center;margin-top:12px;min-height:38px;border-radius:999px;border:1px solid rgba(255,107,94,.6);color:#ff8a7a;font-weight:600;font-size:14px;text-decoration:none;transition:background .2s,color .2s,border-color .2s}
+.adm .who .who-out:hover,.adm .who .who-out:focus-visible{background:#e5484d;border-color:#e5484d;color:#fff}
 .adm main.body{margin-left:240px;padding:32px clamp(16px,3vw,40px) 60px;max-width:1300px}
 .adm main.solo{padding:clamp(40px,10vh,110px) 16px}
 .adm h1.t{font:500 clamp(26px,3vw,34px)/1.1 Cinzel,serif;letter-spacing:.06em;margin:0 0 6px}
@@ -45,7 +57,7 @@ body.adm{background:#0c1020;min-height:100svh}
 .pill{font-size:12px;padding:2px 10px;border-radius:999px;border:1px solid var(--line);color:var(--gold2);margin-left:6px;vertical-align:2px}
 @media(max-width:1200px){.cat-grid{grid-template-columns:minmax(0,1fr) 240px}}
 @media(max-width:700px){.cat-grid{grid-template-columns:minmax(0,1fr)}.preview{position:static;max-width:320px}}
-@media(max-width:820px){.adm .side{position:static;width:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border-right:0;border-bottom:1px solid var(--line)}.adm .side nav{flex-direction:row;flex-wrap:wrap}.adm .who{margin:0 0 0 auto}.adm main.body{margin-left:0}.prow{grid-template-columns:56px minmax(0,1fr)}.acts{grid-column:1/-1;justify-content:flex-start}}
+@media(max-width:820px){.adm .side{position:static;width:auto;flex-direction:row;flex-wrap:wrap;align-items:center;gap:12px;padding:14px 16px;border-right:0;border-bottom:1px solid var(--line)}.adm .side nav{flex-direction:row;flex-wrap:wrap}.adm .who{margin:0 0 0 auto;display:flex;align-items:center;gap:10px;padding:6px 6px 6px 8px}.who-bar,.who-t,.who-id small{display:none}.adm .who .who-out{margin:0;min-height:34px;padding:0 14px;font-size:13px;white-space:nowrap}.adm main.body{margin-left:0}.prow{grid-template-columns:56px minmax(0,1fr)}.acts{grid-column:1/-1;justify-content:flex-start}}
 @media(max-width:600px){
   .adm main.body{padding:20px 12px 40px}
   .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -339,3 +351,56 @@ details.panel>summary{cursor:pointer}
 .sbtn.mini{min-height:30px;width:30px;padding:0;justify-content:center;font-size:17px}
 .sbtn.mini:disabled{opacity:.35;cursor:not-allowed}
 .st-ep{color:var(--err)}.st-der{color:var(--gold2)}.st-ok{color:var(--ok)}
+/* fournisseurs : pastilles de couleur (admin seulement) */
+.pastille{display:inline-block;width:12px;height:12px;border-radius:50%;flex:none;vertical-align:-1px;box-shadow:0 0 0 2px rgba(8,10,22,.85)}
+.pastille.vide{background:transparent;border:1.5px dashed var(--soft);box-shadow:none}
+.prow .th .pastille{position:absolute;top:4px;left:4px;z-index:2}
+.fourn-box{border:1px solid var(--line);border-radius:14px;padding:12px 14px 4px;margin:0;display:grid;gap:12px}
+.fourn-box legend{font-size:14px;font-weight:500;padding:0 6px}
+.fourn-chips{display:flex;gap:8px;flex-wrap:wrap}
+.fourn-chips label{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line);cursor:pointer;font-weight:500}
+.fourn-chips input{position:absolute;opacity:0;width:1px;min-height:0}
+.fourn-chips label:has(input:checked){border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.fourn-chips label:has(input:focus-visible){outline:2px solid var(--gold);outline-offset:2px}
+.fourn-nouv{border:1px dashed var(--line);border-radius:12px;padding:10px 12px}
+.fourn-sw{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.fourn-sw .sw{width:28px;height:28px;border-radius:50%;border:2px solid transparent;cursor:pointer;padding:0}
+.fourn-sw .sw.on{border-color:var(--ivory);box-shadow:0 0 0 2px var(--gold)}
+.fourn-sw .sw.pris{opacity:.25;cursor:not-allowed}
+.fourn-sw .sw-perso{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--soft)}
+.fourn-sw .sw-perso input{width:32px;height:28px;min-height:0;padding:0;border:none;background:none;cursor:pointer}
+.calc{font-size:14px;color:var(--soft);margin-top:-6px;line-height:1.5}
+.calc span{font-size:13px}
+.calc b{color:var(--gold2)}
+.fourn-legende{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.fourn-legende .leg{display:inline-flex;align-items:center;gap:8px;font:500 13px Manrope,sans-serif;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ivory);cursor:pointer}
+.fourn-legende .leg em{font-style:normal;color:var(--soft)}
+.fourn-legende .leg.on{border-color:var(--gold);background:rgba(240,201,164,.08)}
+
+/* Téléphone : menu compact = logo + badge sur une ligne, puis les liens sur une ligne qui glisse (collée en haut) */
+@media(max-width:820px){
+  .adm .side{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"logo who" "nav nav";gap:10px 12px;padding:12px 14px 0;flex-wrap:nowrap}
+  .adm .logo{grid-area:logo;min-width:0}
+  .adm .logo b{font-size:13px;letter-spacing:.08em;white-space:nowrap}
+  .adm .who{grid-area:who;margin:0}
+  .adm .who-id b{max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .adm .side nav{grid-area:nav;flex-direction:row;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;gap:6px;margin:0 -14px;padding:0 14px 10px}
+  .adm .side nav::-webkit-scrollbar{display:none}
+  .adm .side nav a{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);font-size:14px;white-space:nowrap}
+  .adm .side nav a.on{border-color:rgba(214,162,124,.5)}
+  .adm .side nav:not(.fin){-webkit-mask-image:linear-gradient(90deg,#000 85%,transparent);mask-image:linear-gradient(90deg,#000 85%,transparent)}
+}
+@media(max-width:420px){.adm .logo small{display:none}.adm .who-id div{display:none}}
+/* Page WhatsApp : les longues valeurs (adresses, identifiants) passent à la ligne au lieu d'élargir la page */
+.wa-etat td{overflow-wrap:anywhere}
+.wa-etat code{word-break:break-all}
+@media(max-width:600px){.wa-etat td:first-child{padding-right:10px}.wa-etat td:last-child{max-width:55vw}}
+/* Catalogue : recherche et affichage par 20 */
+.p-cherche{width:100%;margin:0 0 12px}
+.adm .voir-plus{display:grid;justify-items:center;gap:6px;margin:16px 0 4px;text-align:center}
+.adm .voir-plus:empty{display:none}
+.adm .voir-plus small{color:var(--soft);font-size:13px}
+/* Coffrets : la liste des montres à cocher défile dans un cadre (la page reste courte) */
+.cf-pick{max-height:440px;overflow-y:auto;padding:2px;overscroll-behavior:contain}
+.f label.cf-m[hidden]{display:none}
+.cf-aucune{color:var(--soft);font-size:14px;margin:8px 0 0}

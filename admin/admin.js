@@ -240,7 +240,12 @@ if (app) {
   let cat = init.catalogue;
   const $ = id => document.getElementById(id);
   const form = $("pform"), list = $("plist"), msg = $("fmsg");
-  let photo = null, styleEdit = null;
+  let photo = null, styleEdit = null, filtreF = "", cherche = "", nbAff = 20;
+  // Recherche sans tenir compte des accents ni des majuscules
+  const plat = t => String(t || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const COULEURS = init.couleurs;
+  const fournDe = p => (cat.fournisseurs || []).find(f => f.id === p.fournisseur_id);
+  const pastille = f => f ? `<span class="pastille" style="background:${esc(f.couleur)}" title="${esc(f.nom)}"></span>` : `<span class="pastille vide" title="Fournisseur non indiqué"></span>`;
 
   // ----- liste -----
   function afficherListe(c) {
@@ -251,11 +256,22 @@ if (app) {
     $("stock-resume").innerHTML = ep ? `<b class="st-ep">${ep} épuisée${ep > 1 ? "s" : ""}</b>` : `<b class="st-ok">Aucune montre épuisée</b>`;
     $("stock-resume").innerHTML += der ? ` · ${der} dernière${der > 1 ? "s" : ""} pièce${der > 1 ? "s" : ""}` : "";
     $("epuisees-vis").checked = c.epuisees_visibles !== false;
-    list.innerHTML = c.produits.map(p => `
+    // Légende des pastilles (cliquer = n'afficher que ce fournisseur)
+    const sans = c.produits.filter(p => p.actif && !p.fournisseur_id).length;
+    $("fourn-legende").innerHTML = (c.fournisseurs || []).map(f => `<button type="button" class="leg${filtreF == f.id ? " on" : ""}" data-f="${f.id}">${pastille(f)}${esc(f.nom)} <em>${f.montres}</em></button>`).join("")
+      + (sans ? `<button type="button" class="leg${filtreF === "0" ? " on" : ""}" data-f="0">${pastille(null)}Sans fournisseur <em>${sans}</em></button>` : "");
+    choixFournisseurs();
+    const mots = plat(cherche).split(/\s+/).filter(Boolean);
+    const tous = c.produits.filter(p => (filtreF === "" || String(p.fournisseur_id || 0) === filtreF)
+      && mots.every(m => plat(`${p.nom} ${p.id} ${fournDe(p)?.nom || ""} ${p.cat_label}`).includes(m)));
+    const vis = tous.slice(0, nbAff);
+    $("p-plus").innerHTML = tous.length > nbAff
+      ? `<button type="button" class="sbtn" id="p-plus-btn">Voir plus de montres</button><small>${nbAff} sur ${tous.length} montres affichées</small>` : "";
+    list.innerHTML = (tous.length ? "" : `<p class="lead" style="margin:6px 0">Aucune montre ne correspond à « ${esc(cherche)} ».</p>`) + vis.map(p => `
       <div class="prow${p.actif ? "" : " off"}" data-ref="${esc(p.id)}">
-        <div class="th">${PF.pic(p)}</div>
+        <div class="th">${PF.pic(p)}${pastille(fournDe(p))}</div>
         <div><b>${esc(p.nom)}${p.actif ? "" : '<span class="pill">Retirée</span>'}</b>
-          <small>${esc(p.cat_label)} · ${fcfa(p.prix)} · ${esc(p.id)}</small>
+          <small>${esc(p.cat_label)} · ${fcfa(p.prix)} · ${esc(p.id)}${fournDe(p) ? " · " + esc(fournDe(p).nom) : ""}${p.prix_achat ? " · achat " + euros(p.prix_achat) : ""}</small>
           <span class="stk"><button class="sbtn mini" data-a="moins" aria-label="Retirer une pièce" ${p.stock <= 0 ? "disabled" : ""}>−</button>
             <em class="${p.stock <= 0 ? "st-ep" : p.stock === 1 ? "st-der" : "st-ok"}">${p.stock <= 0 ? "Épuisée" : p.stock === 1 ? "Dernière pièce" : p.stock + " en stock"}</em>
             <button class="sbtn mini" data-a="plus" aria-label="Ajouter une pièce">+</button></span></div>
@@ -266,6 +282,57 @@ if (app) {
         </div>
       </div>`).join("");
   }
+  $("fourn-legende").addEventListener("click", ev => {
+    const b = ev.target.closest("button[data-f]"); if (!b) return;
+    filtreF = filtreF === b.dataset.f ? "" : b.dataset.f;
+    nbAff = 20;
+    afficherListe(cat);
+  });
+  $("p-cherche").addEventListener("input", e => { cherche = e.target.value; nbAff = 20; afficherListe(cat); });
+  $("p-plus").addEventListener("click", ev => {
+    if (!ev.target.closest("#p-plus-btn")) return;
+    nbAff += 20; afficherListe(cat);
+  });
+
+  // ----- fournisseur et prix d'achat -----
+  const euros = n => Number(n).toLocaleString("fr-FR", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " €";
+  const fraisDe = a => Math.round((a * 0.16 + 3) * 100) / 100;
+  const venteDe = a => Math.round((a * 2 + fraisDe(a)) * 100) / 100;
+  const fcfaDe = a => Math.round(venteDe(a) * 655.957 / 1000) * 1000;
+  function choixFournisseurs() {
+    const actuel = (form.querySelector("input[name=fournisseur]:checked") || {}).value || "";
+    $("fourn-chips").innerHTML = (cat.fournisseurs || []).map(f =>
+      `<label><input type="radio" name="fournisseur" value="${f.id}" ${actuel == f.id ? "checked" : ""}>${pastille(f)}${esc(f.nom)}</label>`).join("")
+      + `<label><input type="radio" name="fournisseur" value="nouveau" ${actuel === "nouveau" ? "checked" : ""}>+ Nouveau fournisseur</label>`;
+    const prises = (cat.fournisseurs || []).map(f => f.couleur.toUpperCase());
+    const choisie = form.fournisseur_couleur.value.toUpperCase();
+    $("fourn-sw").innerHTML = Object.entries(COULEURS).map(([c, n]) => prises.includes(c)
+        ? `<button type="button" class="sw pris" style="background:${c}" title="${n} : déjà prise" aria-label="${n}, déjà prise" data-c="${c}"></button>`
+        : `<button type="button" class="sw${choisie === c ? " on" : ""}" style="background:${c}" title="${n}" aria-label="${n}" data-c="${c}"></button>`).join("")
+      + `<label class="sw-perso" title="Autre couleur"><input type="color" id="sw-perso" value="${choisie && !COULEURS[choisie] ? choisie.toLowerCase() : "#00a0b0"}"> Autre</label>`;
+    $("fourn-nouv").hidden = actuel !== "nouveau";
+  }
+  function calcPrix() {
+    const a = parseFloat(form.prix_achat.value.replace(/\s|€/g, "").replace(",", "."));
+    $("calc-prix").innerHTML = a > 0
+      ? `Prix sur le site : <b>${fcfaDe(a).toLocaleString("fr-FR")} FCFA</b> <span>(vente ${euros(venteDe(a))} = achat ${euros(a)} + frais ${euros(fraisDe(a))} + marge ${euros(a)})</span>`
+      : `Prix sur le site : calculé avec la formule dès que vous indiquez le prix d'achat.`;
+    return a > 0 ? a : 0;
+  }
+  form.prix_achat.addEventListener("input", calcPrix);
+  $("fourn-chips").addEventListener("change", () => { $("fourn-nouv").hidden = form.fournisseur.value !== "nouveau"; });
+  $("fourn-sw").addEventListener("click", ev => {
+    const b = ev.target.closest("button.sw"); if (!b) return;
+    if (b.classList.contains("pris")) { toast("Cette couleur est déjà prise par un autre fournisseur : choisissez-en une autre.", "err"); return; }
+    form.fournisseur_couleur.value = b.dataset.c;
+    $("fourn-sw").querySelectorAll(".sw").forEach(x => x.classList.toggle("on", x === b));
+  });
+  $("fourn-sw").addEventListener("input", ev => {
+    if (ev.target.id !== "sw-perso") return;
+    form.fournisseur_couleur.value = ev.target.value.toUpperCase();
+    $("fourn-sw").querySelectorAll(".sw").forEach(x => x.classList.remove("on"));
+  });
+
   list.addEventListener("click", async ev => {
     const b = ev.target.closest("button[data-a]"); if (!b) return;
     const row = b.closest(".prow"), ref = row.dataset.ref, p = cat.produits.find(x => x.id === ref);
@@ -292,7 +359,7 @@ if (app) {
     const p = Object.assign({}, style, {
       id: form.ref.value || "PF-NEW", cat: c,
       nom: form.nom.value.trim() || "Nom de la montre",
-      prix: parseInt(form.prix.value.replace(/\D+/g, "")) || 0,
+      prix: (a => a ? fcfaDe(a) : 0)(calcPrix()),
       desc: form.description.value.trim(), badge: form.badge.value.trim(),
       img: $("i-sans")?.checked ? null : photo
     });
@@ -305,11 +372,17 @@ if (app) {
     $("fbtn").textContent = p ? "Enregistrer les modifications" : "Ajouter au catalogue";
     $("fannuler").hidden = !p;
     $("sans-wrap").hidden = !(p && p.img);
+    form.fournisseur_couleur.value = "";
+    choixFournisseurs();
+    if (p && p.fournisseur_id) { const r = form.querySelector(`input[name=fournisseur][value="${p.fournisseur_id}"]`); if (r) r.checked = true; }
+    $("fourn-nouv").hidden = true;
+    calcPrix();
     photo = p ? p.img : null;
     styleEdit = p && !p.img ? (({caseC, dial, strap, hand, small, links, square, chrono, duo}) => ({caseC, dial, strap, hand, small, links, square, chrono, duo}))(p) : null;
     if (p) {
-      form.nom.value = p.nom; form.prix.value = p.prix; form.description.value = p.desc || ""; form.badge.value = p.badge || ""; form.stock.value = p.stock ?? 1;
+      form.nom.value = p.nom; form.description.value = p.desc || ""; form.badge.value = p.badge || ""; form.stock.value = p.stock ?? 1;
       form.querySelector(`input[name=cat][value="${p.cat}"]`).checked = true;
+      form.prix_achat.value = p.prix_achat ? String(p.prix_achat).replace(".", ",") : "";
       form.scrollIntoView({behavior: "smooth", block: "start"});
     }
     apercu();

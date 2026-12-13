@@ -116,6 +116,27 @@ const grid = document.getElementById("grid");
 if (grid && window.PRODUITS) {
   let P = window.PRODUITS, C = window.COFFRETS || [], REM = window.REMISE_SM ?? 10, PV = window.PRODUITS_V;
   let filtre = "tous", tri = "";
+  // Les montres s'affichent par paquets de 20 (bouton « Voir plus ») : la page reste courte sur téléphone
+  const PAQUET = 20;
+  let nbVisibles = PAQUET, liste = [], decalage = 0;
+  const plus = document.createElement("div");
+  plus.className = "voir-plus";
+  grid.after(plus);
+  const cartesDe = (debut, fin) => liste.slice(debut, fin).map((p, i) => carte(p, debut + i + decalage, {panier: true, dedans: box.includes(p.id)})).join("");
+  function majPlus() {
+    const reste = liste.length - nbVisibles;
+    plus.innerHTML = reste > 0
+      ? `<button type="button" class="btn ghost">Voir plus de montres</button><small>${nbVisibles} sur ${liste.length} montres affichées</small>`
+      : "";
+  }
+  plus.addEventListener("click", e => {
+    if (!e.target.closest("button")) return;
+    const avant = nbVisibles;
+    nbVisibles += PAQUET;
+    grid.insertAdjacentHTML("beforeend", cartesDe(avant, nbVisibles));
+    [...grid.querySelectorAll(".card")].slice(-(nbVisibles - avant)).forEach(c => io.observe(c));
+    majPlus();
+  });
   const MAXI = 6, MINI = 2;
   const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), {threshold: .12});
 
@@ -157,11 +178,12 @@ if (grid && window.PRODUITS) {
 
   function render() {
     // Filtre « Coffrets » : les coffrets préparés, puis toutes les montres pour composer le sien
-    let montres = P.filter(p => filtre === "tous" || filtre === "coffrets" || p.cat === filtre || (filtre === "promos" && p.promo));
+    let montres = P.filter(p => filtre === "tous" || filtre === "coffrets" || p.cat === filtre || (p.cat === "mixte" && (filtre === "homme" || filtre === "femme")) || (filtre === "promos" && p.promo));
     let coffrets = filtre === "coffrets" || filtre === "tous" ? C : filtre === "promos" ? C.filter(o => o.promo) : [];
     if (tri) { const s = (a, b) => tri === "asc" ? a.prix - b.prix : b.prix - a.prix; montres = [...montres].sort(s); coffrets = [...coffrets].sort(s); }
     const cartesCoffrets = coffrets.map((o, i) => carteCoffret(o, i)).join("");
-    const cartesMontres = montres.map((p, i) => carte(p, i + coffrets.length, {panier: true, dedans: box.includes(p.id)})).join("");
+    liste = montres; decalage = coffrets.length;
+    const cartesMontres = cartesDe(0, nbVisibles);
     // Messages quand il n'y a encore rien à montrer
     const bientot = (titre, texte) => `<div class="bientot"><span class="bt-trait" aria-hidden="true"></span><h3>${titre}</h3><p>${texte}</p><b>Restez à l'affût.</b></div>`;
     if (filtre === "coffrets") {
@@ -175,16 +197,23 @@ if (grid && window.PRODUITS) {
         : `<div class="empty">Aucune montre ici pour le moment.</div>`);
     }
     grid.querySelectorAll(".card").forEach(c => io.observe(c));
+    majPlus();
   }
   function setFilter(f) {
-    filtre = f;
+    filtre = f; nbVisibles = PAQUET;
     document.querySelectorAll(".bar button").forEach(b => b.setAttribute("aria-pressed", b.dataset.f === f));
     render();
   }
   document.querySelectorAll(".bar button").forEach(b => b.addEventListener("click", () => setFilter(b.dataset.f)));
+  // Fondu à droite de la barre de filtres tant qu'il reste des filtres cachés (téléphone)
+  const barre = document.querySelector(".bar");
+  if (barre) {
+    const majFin = () => barre.classList.toggle("fin", barre.scrollLeft + barre.clientWidth >= barre.scrollWidth - 4);
+    barre.addEventListener("scroll", majFin, {passive: true}); addEventListener("resize", majFin); majFin();
+  }
   document.querySelectorAll("[data-go]").forEach(a => a.addEventListener("click", () => setFilter(a.dataset.go)));
   const sort = document.getElementById("sort");
-  if (sort) sort.addEventListener("change", e => { tri = e.target.value; render(); });
+  if (sort) sort.addEventListener("change", e => { tri = e.target.value; nbVisibles = PAQUET; render(); });
   // Lien direct vers un filtre : index.php#coffrets, #promos, #homme, #femme (ex. bouton de l'admin)
   const ouvrirFiltre = () => {
     const f = location.hash.slice(1);

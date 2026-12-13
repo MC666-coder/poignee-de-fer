@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . "/offres.php";
+require_once __DIR__ . "/fournisseurs.php";
 
 // Le catalogue se gère maintenant depuis l'espace admin (admin/ > Catalogue).
 // Cette liste ne sert qu'une fois : elle remplit le catalogue à la première visite.
@@ -13,7 +14,8 @@ const PRODUITS_DEPART = [
   ['id'=>'PF-07','nom'=>'Coffret Him & Her','cat'=>'duo','prix'=>105000,'desc'=>'Hilfiger Chrono Bleu + Festina Quartz, en coffret cadeau.','duo'=>true,'badge'=>'Idée cadeau'],
 ];
 
-const CATEGORIES = ['homme' => 'Pour lui', 'femme' => 'Pour elle', 'duo' => 'Coffret lui & elle'];
+// « mixte » : la montre apparaît à la fois dans Homme et dans Femme (un seul stock)
+const CATEGORIES = ['homme' => 'Pour lui', 'femme' => 'Pour elle', 'mixte' => 'Pour lui & elle', 'duo' => 'Coffret lui & elle'];
 
 // Style par défaut des montres sans photo, selon la catégorie
 const STYLE_DEFAUT = [
@@ -57,9 +59,13 @@ function catalogue_admin(): array {
         $p['actif'] = (int)$r['actif'];
         $p['stock'] = (int)$r['stock'];
         $p['cat_label'] = CATEGORIES[$r['cat']] ?? $r['cat'];
+        // Admin seulement : fournisseur (pastille) et prix d'achat
+        $p['fournisseur_id'] = $r['fournisseur_id'] !== null ? (int)$r['fournisseur_id'] : null;
+        $p['prix_achat'] = $r['prix_achat'] !== null ? (float)$r['prix_achat'] : null;
         $list[] = $p;
     }
-    return ['produits' => $list, 'epuisees_visibles' => epuisees_visibles(), 'v' => md5(json_encode($list) . (int)epuisees_visibles())];
+    $fourn = fournisseurs();
+    return ['produits' => $list, 'fournisseurs' => $fourn, 'epuisees_visibles' => epuisees_visibles(), 'v' => md5(json_encode([$list, $fourn]) . (int)epuisees_visibles())];
 }
 
 // Montres en ligne pour le site + empreinte (la collection se met à jour toute seule)

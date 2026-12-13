@@ -134,7 +134,7 @@ header+.back-page{display:none}
 .f input,.f select{font:16px Manrope,sans-serif;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(8,10,22,.55);color:var(--ivory);width:100%}
 .f input:focus{border-color:var(--gold)}
 .tel{display:grid;grid-template-columns:minmax(0,11.5em) minmax(0,1fr);gap:8px}
-@media(max-width:420px){.tel{grid-template-columns:minmax(0,9.5em) minmax(0,1fr)}}
+@media(max-width:420px){.tel{grid-template-columns:minmax(0,11em) minmax(0,1fr)}}
 .note-tel{display:block;margin-top:6px;font-size:12.5px;font-weight:400;color:var(--soft)}
 .two-col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .f .btn{width:100%;margin-top:4px}
@@ -411,3 +411,10 @@ main.legal{padding:110px max(16px,env(safe-area-inset-right,0px)) 60px max(16px,
 .oubli span{color:#e6dacd;font-size:14.5px;line-height:1.55}
 .oubli .btn{margin-top:4px;width:auto;min-height:44px;padding:0 20px;font-size:14.5px}
 .oubli .btn svg{width:19px;height:19px}
+
+/* Collection par paquets de 20 : bouton « Voir plus de montres » */
+.voir-plus{display:grid;justify-items:center;gap:8px;margin:26px 0 6px;text-align:center}
+.voir-plus:empty{display:none}
+.voir-plus small{color:var(--soft);font-size:13px}
+/* Téléphone : la barre de filtres glisse sur le côté ; un fondu à droite montre qu'il y a d'autres filtres (Promos) */
+@media(max-width:760px){.bar:not(.fin){-webkit-mask-image:linear-gradient(90deg,#000 80%,transparent);mask-image:linear-gradient(90deg,#000 80%,transparent)}}

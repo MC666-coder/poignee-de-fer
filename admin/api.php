@@ -12,6 +12,11 @@ function repondre(array $d, int $code = 200): never {
 
 $moi = admin_moi();
 if (!$moi) repondre(['err' => 'Session expirée. Reconnectez-vous.', 'deconnecte' => true], 401);
+// Minuteur du badge de connexion : POST = l'admin vient d'agir (la session repart à 30 min) ; GET = simple lecture
+if (($_GET['action'] ?? $_POST['action'] ?? '') === 'session') {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !csrf_ok()) repondre(['err' => 'La page a expiré. Rechargez-la.'], 403);
+    repondre(['reste' => admin_reste()]);
+}
 // tant que la double authentification n'est pas activée, l'API reste fermée (seule la page Sécurité est permise)
 if (!$moi['totp_actif'] && double_auth_requise($moi)) repondre(['err' => 'Activez d\'abord la double authentification (page Sécurité).'], 403);
 

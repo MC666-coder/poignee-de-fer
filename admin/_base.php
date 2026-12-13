@@ -35,6 +35,19 @@ function admin_moi(): ?array {
     return $a;
 }
 
+// Secondes avant la déconnexion automatique (30 min sans activité, 12 h au plus après la connexion)
+function admin_reste(): int {
+    $t = time();
+    return max(0, min(ADMIN_INACTIVITE - ($t - ($_SESSION['admin_vu'] ?? 0)), ADMIN_DUREE_MAX - ($t - ($_SESSION['admin_debut'] ?? 0))));
+}
+
+// Initiales pour l'avatar : « claude_MM » → « CM », « marie » → « MA »
+function initiales(string $id): string {
+    $m = array_values(array_filter(preg_split('/[\s._\-@]+/u', $id)));
+    $s = count($m) > 1 ? mb_substr($m[0], 0, 1) . mb_substr($m[1], 0, 1) : mb_substr($m[0] ?? '?', 0, 2);
+    return mb_strtoupper($s);
+}
+
 function connecter_admin(array $a): void {
     session_regenerate_id(true);
     $_SESSION['admin'] = (int)$a['id'];
@@ -202,7 +215,15 @@ function admin_haut(string $titre, string $actif = ''): void {
     <a href="securite.php" class="<?= $actif === 'securite' ? 'on' : '' ?>">Sécurité<?php if (!$moi['totp_actif'] && double_auth_requise($moi)): ?> <span class="dot"></span><?php endif; ?></a>
     <a href="../index.php">Voir le site ↗</a>
   </nav>
-  <div class="who"><span><?= e($moi['identifiant']) ?></span><a href="connexion.php?sortir=1&amp;t=<?= csrf() ?>">Se déconnecter</a></div>
+  <div class="who<?= est_principal($moi) ? '' : ' associe' ?>" id="who" data-reste="<?= admin_reste() ?>" data-max="<?= ADMIN_INACTIVITE ?>">
+    <div class="who-id">
+      <span class="who-av" aria-hidden="true"><?= e(initiales($moi['identifiant'])) ?></span>
+      <div><b><?= e($moi['identifiant']) ?></b><small><?= est_principal($moi) ? 'Principal' : 'Associé' ?> · <span class="who-on">● en ligne</span></small></div>
+    </div>
+    <div class="who-bar" aria-hidden="true"><i id="who-bar"></i></div>
+    <small class="who-t" id="who-t" aria-live="polite">Déconnexion auto dans 30 min sans activité</small>
+    <a class="who-out" href="connexion.php?sortir=1&amp;t=<?= csrf() ?>">Se déconnecter</a>
+  </div>
 </aside>
 <?php endif; ?>
 <?php if ($feed): ?>
@@ -241,6 +262,7 @@ function admin_haut(string $titre, string $actif = ''): void {
 function admin_bas(): void { ?>
 </main>
 <script src="<?= asset('admin/mdp.js', '../') ?>"></script>
+<script src="<?= asset('admin/session.js', '../') ?>"></script>
 </body>
 </html>
 <?php }

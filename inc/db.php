@@ -219,6 +219,21 @@ function db(): PDO {
     )$tail");
     // Stock de chaque montre (nombre de pièces disponibles, 1 par défaut)
     if (!colonne_existe($pdo, 'produits', 'stock')) $pdo->exec('ALTER TABLE produits ADD COLUMN stock INT NOT NULL DEFAULT 1');
+    // Fournisseurs (visibles seulement dans l'admin) : une pastille de couleur unique chacun
+    $pdo->exec("CREATE TABLE IF NOT EXISTS fournisseurs (
+        id $auto,
+        nom VARCHAR(60) NOT NULL UNIQUE,
+        couleur VARCHAR(7) NOT NULL UNIQUE,
+        cree_le DATETIME NOT NULL
+    )$tail");
+    if (!$pdo->query('SELECT COUNT(*) FROM fournisseurs')->fetchColumn()) {
+        $ins = $pdo->prepare('INSERT INTO fournisseurs (nom, couleur, cree_le) VALUES (?, ?, ?)');
+        $ins->execute(['Montre_outlet', '#EF9F27', date('Y-m-d H:i:s')]);   // orange
+        $ins->execute(['WatchClick', '#378ADD', date('Y-m-d H:i:s')]);      // bleu
+    }
+    // Fournisseur et prix d'achat (€) de chaque montre : jamais affichés sur le site public
+    if (!colonne_existe($pdo, 'produits', 'fournisseur_id')) $pdo->exec('ALTER TABLE produits ADD COLUMN fournisseur_id INT NULL');
+    if (!colonne_existe($pdo, 'produits', 'prix_achat')) $pdo->exec('ALTER TABLE produits ADD COLUMN prix_achat DECIMAL(9,2) NULL');
 
     // Coffrets cadeaux : 2 montres ou plus du catalogue, prix = somme des montres moins la remise du coffret
     $pdo->exec("CREATE TABLE IF NOT EXISTS coffrets (

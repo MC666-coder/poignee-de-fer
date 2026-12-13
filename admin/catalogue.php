@@ -48,7 +48,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $p = trouver((string)($_POST['ref'] ?? ''));
 
     $nom = trim((string)($_POST['nom'] ?? ''));
-    $prix = (int)preg_replace('/\D+/', '', (string)($_POST['prix'] ?? ''));
     $cat = (string)($_POST['cat'] ?? '');
     $desc = trim((string)($_POST['description'] ?? ''));
     $badge = trim((string)($_POST['badge'] ?? ''));
@@ -56,10 +55,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!preg_match('/^\d{1,4}$/', $stock)) $err[] = 'Indiquez le stock : le nombre de pièces disponibles (0 = épuisée).';
     $stock = (int)$stock;
     if (mb_strlen($nom) < 2 || mb_strlen($nom) > 120) $err[] = 'Donnez un nom à la montre.';
-    if ($prix < 100 || $prix > 100000000) $err[] = 'Indiquez un prix en FCFA.';
     if (!isset(CATEGORIES[$cat])) $err[] = 'Choisissez une catégorie : pour lui ou pour elle.';
     if (mb_strlen($desc) > 255) $err[] = 'La description est trop longue (255 caractères maximum).';
     if (mb_strlen($badge) > 40) $err[] = "L'étiquette est trop longue (40 caractères maximum).";
+
+    // Fournisseur (pastille) et prix d'achat : admin seulement
+    $achat = trim(str_replace([',', ' ', '€'], ['.', '', ''], (string)($_POST['prix_achat'] ?? '')));
+    // Un seul prix à saisir : le prix d'achat en €. Le prix du site (FCFA) en est toujours calculé par la formule.
+    $prix = 0;
+    if ($achat === '') $err[] = "Indiquez le prix d'achat en euros : le prix du site est calculé avec la formule.";
+    elseif (!preg_match('/^\d{1,6}(\.\d{1,2})?$/', $achat) || (float)$achat <= 0) $err[] = "Le prix d'achat doit être un montant en euros (ex. 67,80).";
+    else { $achat = (float)$achat; $prix = prix_site_fcfa($achat); }
+    $fourn_choix = (string)($_POST['fournisseur'] ?? '');
+    $fourn_id = null; $nouveau_fourn = null;
+    if ($fourn_choix === 'nouveau') {
+        $nouveau_fourn = [trim((string)($_POST['fournisseur_nom'] ?? '')), strtoupper(trim((string)($_POST['fournisseur_couleur'] ?? '')))];
+        array_push($err, ...verifier_nouveau_fournisseur(...$nouveau_fourn));
+    } elseif ($fourn_choix !== '') {
+        if (!fournisseur((int)$fourn_choix)) $err[] = "Ce fournisseur n'existe plus. Rechargez la page.";
+        else $fourn_id = (int)$fourn_choix;
+    } else $err[] = 'Choisissez le fournisseur de la montre (ou ajoutez-en un nouveau).';
 
     $img = $p['img'] ?? null;
     $nouvelle = null;
@@ -82,18 +97,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     elseif (!empty($_POST['sans_photo'])) { if ($p) supprimer_photo($p['img']); $img = null; }
 
     $moi = admin_moi()['identifiant'];
+    if ($nouveau_fourn) {
+        $fourn_id = creer_fournisseur(...$nouveau_fourn);
+        journaliser($moi, 'catalogue', 'fournisseur', '', "a ajouté le fournisseur « {$nouveau_fourn[0]} »");
+    }
     if ($p) {
-        db()->prepare('UPDATE produits SET nom = ?, prix = ?, cat = ?, description = ?, badge = ?, img = ?, stock = ? WHERE id = ?')
-            ->execute([$nom, $prix, $cat, $desc ?: null, $badge ?: null, $img, $stock, $p['id']]);
+        db()->prepare('UPDATE produits SET nom = ?, prix = ?, cat = ?, description = ?, badge = ?, img = ?, stock = ?, fournisseur_id = ?, prix_achat = ? WHERE id = ?')
+            ->execute([$nom, $prix, $cat, $desc ?: null, $badge ?: null, $img, $stock, $fourn_id, $achat, $p['id']]);
         $ref = $p['ref'];
         $msg = "« $nom » est mise à jour.";
         $diff = difference_produit($p, ['nom' => $nom, 'prix' => $prix, 'cat' => $cat, 'description' => $desc ?: null, 'badge' => $badge ?: null, 'img' => $img]);
         if ((int)$p['stock'] !== $stock) $diff[] = "stock {$p['stock']} → $stock";
+        if ((int)$p['fournisseur_id'] !== (int)$fourn_id) $diff[] = 'fournisseur → ' . (fournisseur($fourn_id)['nom'] ?? '?');
+        if ((float)$p['prix_achat'] !== (float)$achat) $diff[] = "prix d'achat → " . ($achat === null ? 'vide' : number_format($achat, 2, ',', ' ') . ' €');
         if ($diff) journaliser($moi, 'catalogue', 'modifiee', $ref, "a modifié « $nom » : " . implode(', ', $diff));
     } else {
         $ref = nouvelle_ref();
-        db()->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, stock, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$ref, $nom, $cat, $prix, $desc ?: null, $img, $badge ?: null, $stock, now()]);
+        db()->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, stock, fournisseur_id, prix_achat, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$ref, $nom, $cat, $prix, $desc ?: null, $img, $badge ?: null, $stock, $fourn_id, $achat, now()]);
         $msg = "« $nom » est ajoutée à la collection, en première position.";
         journaliser($moi, 'catalogue', 'ajoutee', $ref, "a ajouté « $nom » au catalogue (" . CATEGORIES[$cat] . ' · ' . fcfa($prix) . ')');
     }
@@ -117,8 +138,19 @@ admin_haut('Catalogue', 'catalogue');
       <input type="hidden" name="ref" value="">
       <div class="two-col">
         <label>Nom de la montre <input name="nom" maxlength="120" placeholder="Seiko Presage Bleu"></label>
-        <label>Prix (FCFA) <input name="prix" inputmode="numeric" placeholder="55000"></label>
+        <label>Prix d'achat (€) <input name="prix_achat" inputmode="decimal" placeholder="67,80"></label>
       </div>
+      <div class="calc" id="calc-prix" aria-live="polite"></div>
+      <fieldset class="fourn-box">
+        <legend>Fournisseur <span class="opt">(visible seulement dans l'admin)</span></legend>
+        <div class="fourn-chips" id="fourn-chips"></div>
+        <div class="fourn-nouv" id="fourn-nouv" hidden>
+          <label>Nom du nouveau fournisseur <input name="fournisseur_nom" maxlength="60" placeholder="Chrono24"></label>
+          <div style="font-size:14px;font-weight:500;margin:4px 0 8px">Couleur de sa pastille <span class="opt">(une couleur par fournisseur)</span></div>
+          <div class="fourn-sw" id="fourn-sw"></div>
+          <input type="hidden" name="fournisseur_couleur" value="">
+        </div>
+      </fieldset>
       <label>Stock <span class="opt">(nombre de pièces disponibles ; 0 = épuisée)</span> <input name="stock" type="number" min="0" max="9999" inputmode="numeric" value="1" style="max-width:160px"></label>
       <div>
         <div style="font-size:14px;font-weight:500;margin-bottom:8px">Catégorie</div>
@@ -152,17 +184,21 @@ admin_haut('Catalogue', 'catalogue');
 </div>
 
 <div class="panel">
-  <h2>Montres (<span id="pcount">0</span>)</h2>
+  <div class="head" style="margin-bottom:10px"><h2 style="margin:0">Montres (<span id="pcount">0</span>)</h2>
+    <a class="sbtn" href="catalogue_excel.php" download title="Toutes les montres, fournisseurs, prix d'achat, frais, marge, prix et stock : fabriqué à l'instant, donc toujours à jour">Télécharger le fichier Excel (.xlsx)</a></div>
+  <div class="fourn-legende" id="fourn-legende" aria-label="Fournisseurs : cliquez pour filtrer"></div>
+  <input type="search" id="p-cherche" class="p-cherche" placeholder="Rechercher une montre : nom, référence ou fournisseur" aria-label="Rechercher une montre" autocomplete="off">
   <div class="stock-bar">
     <span id="stock-resume" aria-live="polite"></span>
     <label class="sans"><input type="checkbox" id="epuisees-vis" style="width:auto;min-height:0"> Laisser les montres épuisées visibles sur le site (mention « Épuisée »)</label>
   </div>
   <div class="prods" id="plist"></div>
+  <div class="voir-plus" id="p-plus"></div>
 </div>
 </div>
 
 <div class="toasts" id="toasts" aria-live="polite"></div>
-<script type="application/json" id="cat-init"><?= json_encode(['catalogue' => catalogue_admin(), 'style' => STYLE_DEFAUT], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
+<script type="application/json" id="cat-init"><?= json_encode(['catalogue' => catalogue_admin(), 'style' => STYLE_DEFAUT, 'couleurs' => COULEURS_PROPOSEES], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP) ?></script>
 <script src="<?= asset('assets/js/app.js', '../') ?>"></script>
 <script src="<?= asset('admin/admin.js', '../') ?>"></script>
 <?php admin_bas();
