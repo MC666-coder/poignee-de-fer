@@ -15,9 +15,9 @@ const COULEURS_PROPOSEES = ['#1D9E75' => 'Vert', '#7F77DD' => 'Violet', '#D4537E
     '#888780' => 'Gris', '#0F6E56' => 'Vert foncé', '#993C1D' => 'Brun', '#EDCB2F' => 'Jaune', '#26215C' => 'Bleu nuit'];
 
 function fournisseurs(): array {
-    $l = db()->query('SELECT f.id, f.nom, f.couleur, COUNT(p.id) AS montres
+    $l = db()->query('SELECT f.id, f.nom, f.couleur, f.site, COUNT(p.id) AS montres
                       FROM fournisseurs f LEFT JOIN produits p ON p.fournisseur_id = f.id AND p.actif = 1
-                      GROUP BY f.id, f.nom, f.couleur ORDER BY f.id')->fetchAll();
+                      GROUP BY f.id, f.nom, f.couleur, f.site ORDER BY f.id')->fetchAll();
     foreach ($l as &$f) { $f['id'] = (int)$f['id']; $f['montres'] = (int)$f['montres']; }
     return $l;
 }

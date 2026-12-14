@@ -233,6 +233,13 @@ function db(): PDO {
     }
     // Fournisseur et prix d'achat (€) de chaque montre : jamais affichés sur le site public
     if (!colonne_existe($pdo, 'produits', 'fournisseur_id')) $pdo->exec('ALTER TABLE produits ADD COLUMN fournisseur_id INT NULL');
+    // Site web de chaque fournisseur (affiché dans le PDF et l'Excel, pas dans le catalogue)
+    if (!colonne_existe($pdo, 'fournisseurs', 'site')) {
+        $pdo->exec('ALTER TABLE fournisseurs ADD COLUMN site VARCHAR(255) NULL');
+        $maj = $pdo->prepare('UPDATE fournisseurs SET site = ? WHERE nom = ? AND site IS NULL');
+        $maj->execute(['https://montres-outlet.com/vente-flash', 'Montre_outlet']);
+        $maj->execute(['https://watchclick.com/', 'WatchClick']);
+    }
     if (!colonne_existe($pdo, 'produits', 'prix_achat')) $pdo->exec('ALTER TABLE produits ADD COLUMN prix_achat DECIMAL(9,2) NULL');
 
     // Coffrets cadeaux : 2 montres ou plus du catalogue, prix = somme des montres moins la remise du coffret

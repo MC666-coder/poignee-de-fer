@@ -23,6 +23,12 @@ function cell(int $c, int $r, $v, int $st = 0): string {
     if (is_int($v) || is_float($v)) return "<c r=\"$ref\" s=\"$st\"><v>$v</v></c>";
     return "<c r=\"$ref\" s=\"$st\" t=\"inlineStr\"><is><t xml:space=\"preserve\">" . x((string)$v) . "</t></is></c>";
 }
+// Un lien cliquable (formule LIEN_HYPERTEXTE) ; vide si pas d'adresse
+function lien(int $c, int $r, ?string $url, int $st): string {
+    if (!$url) return cell($c, $r, 'non renseigné', S_TXT);
+    $u = x(str_replace('"', '', $url));
+    return '<c r="' . col($c) . $r . "\" s=\"$st\" t=\"str\"><f>HYPERLINK(&quot;$u&quot;,&quot;$u&quot;)</f><v>$u</v></c>";
+}
 // $lignes : n° de ligne => cellules ; $hauteurs : n° de ligne => hauteur ; $fige : lignes figées en haut
 function feuille(array $lignes, array $largeurs, int $fige = 0, string $filtre = '', array $fusions = [], array $hauteurs = []): string {
     $cols = ''; foreach ($largeurs as $i => $w) $cols .= '<col min="' . ($i + 1) . '" max="' . ($i + 1) . '" width="' . $w . '" customWidth="1"/>';
@@ -39,7 +45,7 @@ function feuille(array $lignes, array $largeurs, int $fige = 0, string $filtre =
 
 // ---------- styles ----------
 const S_TXT = 15, S_TETE = 1, S_EUR = 2, S_FCFA = 3, S_ENT = 4, S_TOT = 5, S_TOT_EUR = 6, S_TOT_FCFA = 7, S_EPUISE = 8,
-      S_TITRE = 9, S_SOUS = 10, S_KPI_LBL = 11, S_KPI = 12, S_KPI_EUR = 13, S_KPI_FCFA = 14, S_SECTION = 16, S_TOT_ENT = 17;
+      S_TITRE = 9, S_SOUS = 10, S_KPI_LBL = 11, S_KPI = 12, S_KPI_EUR = 13, S_KPI_FCFA = 14, S_SECTION = 16, S_TOT_ENT = 17, S_LIEN = 18;
 $fills = '<fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>'
        . '<fill><patternFill patternType="solid"><fgColor rgb="FF1A2240"/></patternFill></fill>'      // 2 : en-tête bleu nuit
        . '<fill><patternFill patternType="solid"><fgColor rgb="FFF3EDE4"/></patternFill></fill>'      // 3 : total
@@ -63,8 +69,9 @@ $xfs = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>'                  
      . '<xf numFmtId="165" fontId="6" fillId="5" borderId="0" applyNumberFormat="1" applyFont="1" applyFill="1"><alignment horizontal="left"/></xf>' // 14
      . "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" $b/>"                                                          // 15 texte encadré
      . '<xf numFmtId="0" fontId="7" fillId="0" borderId="0" applyFont="1"/>'                                         // 16 section
-     . "<xf numFmtId=\"3\" fontId=\"2\" fillId=\"3\" $b applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\"/>";   // 17 total entier
-$nbXf = 18; $stylePastille = [];
+     . "<xf numFmtId=\"3\" fontId=\"2\" fillId=\"3\" $b applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\"/>"    // 17 total entier
+     . "<xf numFmtId=\"0\" fontId=\"8\" fillId=\"0\" $b applyFont=\"1\"/>";                                  // 18 lien
+$nbXf = 19; $stylePastille = [];
 foreach ($fourn as $i => $f) {
     $fills .= '<fill><patternFill patternType="solid"><fgColor rgb="FF' . substr($f['couleur'], 1) . '"/></patternFill></fill>';
     $xfs .= '<xf numFmtId="0" fontId="0" fillId="' . (6 + $i) . "\" $b applyFill=\"1\"/>";
@@ -74,14 +81,15 @@ $pastille = fn(?array $f) => $f ? $stylePastille[$f['id']] : S_TXT;
 $styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
     . '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
     . '<numFmts count="3"><numFmt numFmtId="164" formatCode="#,##0.00\ &quot;€&quot;"/><numFmt numFmtId="165" formatCode="#,##0\ &quot;FCFA&quot;"/><numFmt numFmtId="166" formatCode="#,##0\ &quot;€&quot;"/></numFmts>'
-    . '<fonts count="8"><font><sz val="11"/><name val="Calibri"/></font>'
+    . '<fonts count="9"><font><sz val="11"/><name val="Calibri"/></font>'
     . '<font><b/><sz val="11"/><color rgb="FFF0C9A4"/><name val="Calibri"/></font>'
     . '<font><b/><sz val="11"/><name val="Calibri"/></font>'
     . '<font><b/><sz val="11"/><color rgb="FFA32D2D"/><name val="Calibri"/></font>'
     . '<font><b/><sz val="16"/><color rgb="FF1A2240"/><name val="Calibri"/></font>'
     . '<font><i/><sz val="10"/><color rgb="FF666666"/><name val="Calibri"/></font>'
     . '<font><b/><sz val="18"/><color rgb="FF1A2240"/><name val="Calibri"/></font>'
-    . '<font><b/><sz val="12"/><color rgb="FF1A2240"/><name val="Calibri"/></font></fonts>'
+    . '<font><b/><sz val="12"/><color rgb="FF1A2240"/><name val="Calibri"/></font>'
+    . '<font><u/><sz val="11"/><color rgb="FF185FA5"/><name val="Calibri"/></font></fonts>'
     . '<fills count="' . (6 + count($fourn)) . "\">$fills</fills>"
     . '<borders count="2"><border/><border><left style="thin"><color rgb="FFD9D9D9"/></left><right style="thin"><color rgb="FFD9D9D9"/></right><top style="thin"><color rgb="FFD9D9D9"/></top><bottom style="thin"><color rgb="FFD9D9D9"/></bottom></border></borders>'
     . '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
@@ -112,7 +120,7 @@ $kpi = [['Montres en ligne', $tot['montres'], S_KPI], ['Pièces en stock', $tot[
 $R[4] = []; $R[5] = [];
 foreach ($kpi as $i => [$l, $v, $st]) { $R[4][] = cell($i + 1, 4, $l, S_KPI_LBL); $R[5][] = cell($i + 1, 5, $v, $st); }
 $R[7] = [cell(0, 7, 'Par fournisseur', S_SECTION)];
-$tete = ['●', 'Fournisseur', 'Montres en ligne', 'Pièces en stock', 'Épuisées', "Prix d'achat du stock (€)", 'Marge prévue (€)', 'Valeur au prix du site (FCFA)'];
+$tete = ['●', 'Fournisseur', 'Montres en ligne', 'Pièces en stock', 'Épuisées', "Prix d'achat du stock (€)", 'Marge prévue (€)', 'Valeur au prix du site (FCFA)', 'Site du fournisseur'];
 $R[8] = array_map(fn($i) => cell($i, 8, $tete[$i], S_TETE), array_keys($tete));
 $r = 9;
 $lignesF = array_map(fn($f) => [$f, $stats[$f['id']] ?? null], $fourn);
@@ -120,12 +128,12 @@ if (isset($stats[0])) $lignesF[] = [null, $stats[0]];
 foreach ($lignesF as [$f, $s]) {
     $s ??= ['montres' => 0, 'pieces' => 0, 'epuisees' => 0, 'achat' => 0, 'marge' => 0, 'fcfa' => 0];
     $R[$r] = [cell(0, $r, '', $pastille($f)), cell(1, $r, $f['nom'] ?? 'Fournisseur non indiqué', S_TXT), cell(2, $r, $s['montres'], S_ENT), cell(3, $r, $s['pieces'], S_ENT),
-              cell(4, $r, $s['epuisees'], $s['epuisees'] ? S_EPUISE : S_ENT), cell(5, $r, round($s['achat'], 2), S_EUR), cell(6, $r, round($s['marge'], 2), S_EUR), cell(7, $r, $s['fcfa'], S_FCFA)];
+              cell(4, $r, $s['epuisees'], $s['epuisees'] ? S_EPUISE : S_ENT), cell(5, $r, round($s['achat'], 2), S_EUR), cell(6, $r, round($s['marge'], 2), S_EUR), cell(7, $r, $s['fcfa'], S_FCFA), $f ? lien(8, $r, $f['site'], S_LIEN) : cell(8, $r, '', S_TXT)];
     $r++;
 }
 $R[$r] = [cell(0, $r, '', S_TOT), cell(1, $r, 'Total', S_TOT), cell(2, $r, $tot['montres'], S_TOT_ENT), cell(3, $r, $tot['pieces'], S_TOT_ENT), cell(4, $r, $tot['epuisees'], S_TOT_ENT),
-          cell(5, $r, round($tot['achat'], 2), S_TOT_EUR), cell(6, $r, round($tot['marge'], 2), S_TOT_EUR), cell(7, $r, $tot['fcfa'], S_TOT_FCFA)];
-$resume = feuille($R, [4, 24, 16, 16, 14, 22, 30, 28], 0, '', ['A1:H1', 'A2:H2'], [1 => 28, 4 => 30, 5 => 30]);
+          cell(5, $r, round($tot['achat'], 2), S_TOT_EUR), cell(6, $r, round($tot['marge'], 2), S_TOT_EUR), cell(7, $r, $tot['fcfa'], S_TOT_FCFA), cell(8, $r, '', S_TOT)];
+$resume = feuille($R, [4, 24, 16, 16, 14, 22, 30, 28, 40], 0, '', ['A1:I1', 'A2:I2'], [1 => 28, 4 => 30, 5 => 30]);
 
 // ---------- onglet « Montres » ----------
 $tete = ['●', 'Fournisseur', 'Réf', 'Montre', 'Catégorie', "Prix d'achat (€)", 'Frais (€)', 'Marge (€)', 'Prix de vente (€)', 'Prix site (FCFA)', 'Stock', 'Statut'];
@@ -153,16 +161,16 @@ $L[$r] = [cell(0, $r, '', S_TOT), cell(1, $r, 'Stock en ligne', S_TOT), cell(2, 
 $montres = feuille($L, [4, 16, 11, 62, 16, 15, 11, 11, 16, 16, 8, 10], 4, "A4:L$fin", ['A1:L1', 'A2:L2'], [1 => 26, 4 => 30]);
 
 // ---------- onglet « Fournisseurs » ----------
-$tete = ['●', 'Fournisseur', 'Couleur de la pastille', 'Montres en ligne', 'Ajouté le'];
+$tete = ['●', 'Fournisseur', 'Couleur de la pastille', 'Montres en ligne', 'Ajouté le', 'Site du fournisseur'];
 $F = [1 => array_map(fn($i) => cell($i, 1, $tete[$i], S_TETE), array_keys($tete))];
 $cree = db()->query('SELECT id, cree_le FROM fournisseurs')->fetchAll(PDO::FETCH_KEY_PAIR);
 $r = 2;
 foreach ($fourn as $f) {
     $F[$r] = [cell(0, $r, '', $stylePastille[$f['id']]), cell(1, $r, $f['nom'], S_TXT), cell(2, $r, $f['couleur'], S_TXT), cell(3, $r, $f['montres'], S_ENT),
-              cell(4, $r, date('d/m/Y', strtotime((string)$cree[$f['id']])), S_TXT)];
+              cell(4, $r, date('d/m/Y', strtotime((string)$cree[$f['id']])), S_TXT), lien(5, $r, $f['site'], S_LIEN)];
     $r++;
 }
-$fournisseurs = feuille($F, [4, 22, 22, 16, 12], 1, '', [], [1 => 24]);
+$fournisseurs = feuille($F, [4, 22, 22, 16, 12, 40], 1, '', [], [1 => 24]);
 
 // ---------- assemblage du fichier .xlsx (un zip de fichiers XML) ----------
 $onglets = ['Résumé' => $resume, 'Montres' => $montres, 'Fournisseurs' => $fournisseurs];

@@ -404,3 +404,9 @@ details.panel>summary{cursor:pointer}
 .cf-pick{max-height:440px;overflow-y:auto;padding:2px;overscroll-behavior:contain}
 .f label.cf-m[hidden]{display:none}
 .cf-aucune{color:var(--soft);font-size:14px;margin:8px 0 0}
+/* Commandes : pastille du fournisseur et « À commander chez » */
+.oc-four{display:flex;align-items:center;gap:8px;margin-top:10px;font-size:13.5px;color:#d9d2e2}
+.oc-four b{color:var(--ivory)}
+.oc-four em{font-style:normal;color:var(--soft)}
+.oc-four.multi{display:grid;gap:5px}
+.oc-four.multi div{display:flex;align-items:center;gap:8px}

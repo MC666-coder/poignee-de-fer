@@ -187,7 +187,7 @@ function donnees_tableau(): array {
     }
 
     $rows = db()->query("SELECT o.id, o.numero, o.ref, o.produit, o.prix, o.etat, o.cree_le, o.maj_le, o.par, o.client_id,
-            o.valide_le, o.paye_le, o.traitement_le, o.expedie_le, o.termine_le, o.tel AS tel_cmd, o.nom_client, o.quartier_client, o.wa_etape,
+            o.valide_le, o.paye_le, o.traitement_le, o.expedie_le, o.termine_le, o.tel AS tel_cmd, o.nom_client, o.quartier_client, o.wa_etape, o.montres,
             c.nom, c.telephone, c.quartier, p.img
         FROM commandes o
         LEFT JOIN clients c ON c.id = o.client_id
@@ -195,8 +195,15 @@ function donnees_tableau(): array {
         WHERE o.etat <> 'attente'
         ORDER BY COALESCE(o.maj_le, o.cree_le) DESC, o.id DESC LIMIT 300")->fetchAll();
 
+    // Fournisseur de chaque montre (pastille + « À commander chez ») : admin seulement
+    $fourn = [];
+    foreach (db()->query('SELECT p.ref, p.nom, f.nom AS fnom, f.couleur FROM produits p LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id') as $m)
+        $fourn[$m['ref']] = ['ref' => $m['ref'], 'nom' => nom_court($m['nom']), 'fournisseur' => $m['fnom'], 'couleur' => $m['couleur']];
+
     $cmd = [];
     foreach ($rows as $r) {
+        $refs = array_filter(explode(',', (string)$r['montres'])) ?: [$r['ref']];
+        $achat = array_values(array_map(fn($ref) => $fourn[$ref] ?? ['ref' => $ref, 'nom' => $ref, 'fournisseur' => null, 'couleur' => null], $refs));
         $invite = !$r['client_id'];
         $tel = $r['tel_cmd'] ?: $r['telephone'];
         // Client sans compte pas encore prévenu de l'étape actuelle : bouton WhatsApp avec le message prêt
@@ -207,7 +214,7 @@ function donnees_tableau(): array {
             'client' => $r['nom'] ?: $r['nom_client'], 'tel' => $tel, 'tel_lisible' => $tel ? tel_lisible($tel) : null, 'quartier' => $r['quartier'] ?: $r['quartier_client'],
             'cree' => $r['cree_le'], 'maj' => $r['maj_le'], 'par' => $r['par'],
             'valide' => $r['valide_le'], 'paye' => $r['paye_le'], 'traitement' => $r['traitement_le'], 'expedie' => $r['expedie_le'], 'termine' => $r['termine_le'],
-            'wa' => $wa,
+            'wa' => $wa, 'achat' => $achat,
         ];
     }
 
