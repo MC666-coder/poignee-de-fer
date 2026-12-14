@@ -87,7 +87,8 @@ if (board) {
         Prévenir le client sur WhatsApp</a>` : "";
     // Fournisseur(s) : pastille de couleur et « À commander chez » (une ligne par montre pour un coffret)
     const pa = m => m.couleur ? `<span class="pastille" style="background:${esc(m.couleur)}" title="${esc(m.fournisseur)}"></span>` : `<span class="pastille vide" title="Fournisseur non indiqué"></span>`;
-    const chez = m => m.fournisseur ? `<b>${esc(m.fournisseur)}</b>` : `<em>fournisseur non indiqué</em>`;
+    const chez = m => (m.fournisseur ? `<b>${esc(m.fournisseur)}</b>` : `<em>fournisseur non indiqué</em>`)
+      + (m.modele ? ` <span class="code-mod" title="Code modèle du fabricant">${esc(m.modele)}</span>` : "");
     const achat = c.achat || [];
     const four = achat.length === 1
       ? `<div class="oc-four">${pa(achat[0])}<span>À commander chez ${chez(achat[0])}</span></div>`
@@ -96,7 +97,7 @@ if (board) {
       <div class="oc-top"><b>${esc(c.numero)}</b><span title="${esc(c.maj)}">${quand(c.maj)}</span></div>
       <div class="oc-prod">
         <div class="oth">${c.img ? `<img src="../${esc(c.img)}" alt="">` : `<span>PF</span>`}</div>
-        <div><strong>${esc(c.produit)}</strong><span>${fcfa(c.prix)}</span></div>
+        <div><strong>${esc(c.produit)}</strong><span><span class="code-pf">${esc(c.ref)}</span> ${fcfa(c.prix)}</span></div>
       </div>
       ${four}
       <div class="oc-cli">
@@ -271,7 +272,7 @@ if (app) {
     choixFournisseurs();
     const mots = plat(cherche).split(/\s+/).filter(Boolean);
     const tous = c.produits.filter(p => (filtreF === "" || String(p.fournisseur_id || 0) === filtreF)
-      && mots.every(m => plat(`${p.nom} ${p.id} ${fournDe(p)?.nom || ""} ${p.cat_label}`).includes(m)));
+      && mots.every(m => plat(`${p.nom} ${p.id} ${p.modele || ""} ${fournDe(p)?.nom || ""} ${p.cat_label}`).includes(m)));
     const vis = tous.slice(0, nbAff);
     $("p-plus").innerHTML = tous.length > nbAff
       ? `<button type="button" class="sbtn" id="p-plus-btn">Voir plus de montres</button><small>${nbAff} sur ${tous.length} montres affichées</small>` : "";
@@ -279,7 +280,8 @@ if (app) {
       <div class="prow${p.actif ? "" : " off"}" data-ref="${esc(p.id)}">
         <div class="th">${PF.pic(p)}${pastille(fournDe(p))}</div>
         <div><b>${esc(p.nom)}${p.actif ? "" : '<span class="pill">Retirée</span>'}</b>
-          <small>${esc(p.cat_label)} · ${fcfa(p.prix)} · ${esc(p.id)}${fournDe(p) ? " · " + esc(fournDe(p).nom) : ""}${p.prix_achat ? " · achat " + euros(p.prix_achat) : ""}</small>
+          <span class="codes"><span class="code-pf">${esc(p.id)}</span>${p.modele ? `<span class="code-mod" title="Code modèle du fabricant">${esc(p.modele)}</span>` : ""}</span>
+          <small>${esc(p.cat_label)} · ${fcfa(p.prix)}${fournDe(p) ? " · " + esc(fournDe(p).nom) : ""}${p.prix_achat ? " · achat " + euros(p.prix_achat) : ""}</small>
           <span class="stk"><button class="sbtn mini" data-a="moins" aria-label="Retirer une pièce" ${p.stock <= 0 ? "disabled" : ""}>−</button>
             <em class="${p.stock <= 0 ? "st-ep" : p.stock === 1 ? "st-der" : "st-ok"}">${p.stock <= 0 ? "Épuisée" : p.stock === 1 ? "Dernière pièce" : p.stock + " en stock"}</em>
             <button class="sbtn mini" data-a="plus" aria-label="Ajouter une pièce">+</button></span></div>
@@ -328,6 +330,27 @@ if (app) {
     return a > 0 ? a : 0;
   }
   form.prix_achat.addEventListener("input", calcPrix);
+
+  // Un code modèle tapé dans le nom serait visible sur le site : on propose de le ranger dans « Code modèle »
+  const codeDans = nom => {
+    const m = /(?<![\w\/-])([A-Z0-9][A-Z0-9\/.-]*\d[A-Z0-9\/.-]*)(?![\w\/-])/u.exec(nom);
+    return m && m[1].length >= 5 ? m[1] : null;
+  };
+  function verifCode() {
+    const code = codeDans(form.nom.value), h = $("hint-code");
+    h.hidden = !code;
+    if (code) h.innerHTML = `Ce nom contient un code modèle : <b>${esc(code)}</b>. Il serait visible sur le site.
+      <button type="button" class="sbtn mini" id="hint-code-btn">Le déplacer dans « Code modèle »</button>`;
+  }
+  form.nom.addEventListener("input", verifCode);
+  $("hint-code").addEventListener("click", ev => {
+    if (!ev.target.closest("#hint-code-btn")) return;
+    const code = codeDans(form.nom.value); if (!code) return;
+    form.nom.value = form.nom.value.replace(code, "").replace(/\s+/g, " ").replace(/\s+([,–])/g, "$1")
+      .replace(/–\s*–/g, "–").replace(/(\S)–/g, "$1 –").replace(/^[\s–-]+|[\s–-]+$/g, "");
+    if (!form.modele.value.trim()) form.modele.value = code;
+    verifCode(); apercu(); form.modele.focus();
+  });
   $("fourn-chips").addEventListener("change", () => { $("fourn-nouv").hidden = form.fournisseur.value !== "nouveau"; });
   $("fourn-sw").addEventListener("click", ev => {
     const b = ev.target.closest("button.sw"); if (!b) return;
@@ -374,7 +397,7 @@ if (app) {
     $("apercu").innerHTML = PF.carte(p);
   }
   function remplir(p) {
-    form.reset(); msg.textContent = ""; msg.className = "vmsg";
+    form.reset(); $("hint-code").hidden = true; msg.textContent = ""; msg.className = "vmsg";
     form.ref.value = p ? p.id : "";
     $("ftitre").textContent = p ? `Modifier « ${p.nom} »` : "Ajouter une montre";
     $("fbtn").textContent = p ? "Enregistrer les modifications" : "Ajouter au catalogue";
@@ -391,6 +414,8 @@ if (app) {
       form.nom.value = p.nom; form.description.value = p.desc || ""; form.badge.value = p.badge || ""; form.stock.value = p.stock ?? 1;
       form.querySelector(`input[name=cat][value="${p.cat}"]`).checked = true;
       form.prix_achat.value = p.prix_achat ? String(p.prix_achat).replace(".", ",") : "";
+      form.modele.value = p.modele || "";
+      verifCode();
       form.scrollIntoView({behavior: "smooth", block: "start"});
     }
     apercu();

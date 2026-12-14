@@ -62,6 +62,7 @@ function catalogue_admin(): array {
         // Admin seulement : fournisseur (pastille) et prix d'achat
         $p['fournisseur_id'] = $r['fournisseur_id'] !== null ? (int)$r['fournisseur_id'] : null;
         $p['prix_achat'] = $r['prix_achat'] !== null ? (float)$r['prix_achat'] : null;
+        $p['modele'] = $r['modele'] ?? null;
         $list[] = $p;
     }
     $fourn = fournisseurs();

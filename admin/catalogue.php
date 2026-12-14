@@ -52,6 +52,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $desc = trim((string)($_POST['description'] ?? ''));
     $badge = trim((string)($_POST['badge'] ?? ''));
     $stock = trim((string)($_POST['stock'] ?? '1'));
+    // Code modèle du fabricant : facultatif, jamais montré sur le site public
+    $modele = strtoupper(trim(preg_replace('/\s+/', '', (string)($_POST['modele'] ?? ''))));
+    if ($modele !== '' && !preg_match('~^[A-Z0-9][A-Z0-9/.-]{1,39}$~', $modele)) $err[] = 'Le code modèle ne doit contenir que des lettres, des chiffres et les signes - / . (ex. MTP-1302PD-7A1VEF).';
     if (!preg_match('/^\d{1,4}$/', $stock)) $err[] = 'Indiquez le stock : le nombre de pièces disponibles (0 = épuisée).';
     $stock = (int)$stock;
     if (mb_strlen($nom) < 2 || mb_strlen($nom) > 120) $err[] = 'Donnez un nom à la montre.';
@@ -102,19 +105,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         journaliser($moi, 'catalogue', 'fournisseur', '', "a ajouté le fournisseur « {$nouveau_fourn[0]} »");
     }
     if ($p) {
-        db()->prepare('UPDATE produits SET nom = ?, prix = ?, cat = ?, description = ?, badge = ?, img = ?, stock = ?, fournisseur_id = ?, prix_achat = ? WHERE id = ?')
-            ->execute([$nom, $prix, $cat, $desc ?: null, $badge ?: null, $img, $stock, $fourn_id, $achat, $p['id']]);
+        db()->prepare('UPDATE produits SET nom = ?, prix = ?, cat = ?, description = ?, badge = ?, img = ?, stock = ?, fournisseur_id = ?, prix_achat = ?, modele = ? WHERE id = ?')
+            ->execute([$nom, $prix, $cat, $desc ?: null, $badge ?: null, $img, $stock, $fourn_id, $achat, $modele ?: null, $p['id']]);
         $ref = $p['ref'];
         $msg = "« $nom » est mise à jour.";
         $diff = difference_produit($p, ['nom' => $nom, 'prix' => $prix, 'cat' => $cat, 'description' => $desc ?: null, 'badge' => $badge ?: null, 'img' => $img]);
+        if ((string)$p['modele'] !== $modele) $diff[] = 'code modèle → ' . ($modele ?: 'vide');
         if ((int)$p['stock'] !== $stock) $diff[] = "stock {$p['stock']} → $stock";
         if ((int)$p['fournisseur_id'] !== (int)$fourn_id) $diff[] = 'fournisseur → ' . (fournisseur($fourn_id)['nom'] ?? '?');
         if ((float)$p['prix_achat'] !== (float)$achat) $diff[] = "prix d'achat → " . ($achat === null ? 'vide' : number_format($achat, 2, ',', ' ') . ' €');
         if ($diff) journaliser($moi, 'catalogue', 'modifiee', $ref, "a modifié « $nom » : " . implode(', ', $diff));
     } else {
         $ref = nouvelle_ref();
-        db()->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, stock, fournisseur_id, prix_achat, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$ref, $nom, $cat, $prix, $desc ?: null, $img, $badge ?: null, $stock, $fourn_id, $achat, now()]);
+        db()->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, stock, fournisseur_id, prix_achat, modele, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$ref, $nom, $cat, $prix, $desc ?: null, $img, $badge ?: null, $stock, $fourn_id, $achat, $modele ?: null, now()]);
         $msg = "« $nom » est ajoutée à la collection, en première position.";
         journaliser($moi, 'catalogue', 'ajoutee', $ref, "a ajouté « $nom » au catalogue (" . CATEGORIES[$cat] . ' · ' . fcfa($prix) . ')');
     }
@@ -137,9 +141,10 @@ admin_haut('Catalogue', 'catalogue');
       <?= csrf_field() ?>
       <input type="hidden" name="ref" value="">
       <div class="two-col">
-        <label>Nom de la montre <input name="nom" maxlength="120" placeholder="Seiko Presage Bleu"></label>
+        <label>Nom de la montre <input name="nom" maxlength="120" placeholder="Casio Collection – Acier, cadran blanc"></label>
         <label>Prix d'achat (€) <input name="prix_achat" inputmode="decimal" placeholder="67,80"></label>
       </div>
+      <div class="hint-code" id="hint-code" hidden></div>
       <div class="calc" id="calc-prix" aria-live="polite"></div>
       <fieldset class="fourn-box">
         <legend>Fournisseur <span class="opt">(visible seulement dans l'admin)</span></legend>
@@ -150,6 +155,8 @@ admin_haut('Catalogue', 'catalogue');
           <div class="fourn-sw" id="fourn-sw"></div>
           <input type="hidden" name="fournisseur_couleur" value="">
         </div>
+        <label class="modele-l">Code modèle du fabricant <span class="opt">(pour commander · jamais affiché sur le site)</span>
+          <input name="modele" maxlength="40" placeholder="MTP-1302PD-7A1VEF" autocapitalize="characters" spellcheck="false"></label>
       </fieldset>
       <label>Stock <span class="opt">(nombre de pièces disponibles ; 0 = épuisée)</span> <input name="stock" type="number" min="0" max="9999" inputmode="numeric" value="1" style="max-width:160px"></label>
       <div>

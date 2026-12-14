@@ -136,7 +136,7 @@ $R[$r] = [cell(0, $r, '', S_TOT), cell(1, $r, 'Total', S_TOT), cell(2, $r, $tot[
 $resume = feuille($R, [4, 24, 16, 16, 14, 22, 30, 28, 40], 0, '', ['A1:I1', 'A2:I2'], [1 => 28, 4 => 30, 5 => 30]);
 
 // ---------- onglet « Montres » ----------
-$tete = ['●', 'Fournisseur', 'Réf', 'Montre', 'Catégorie', "Prix d'achat (€)", 'Frais (€)', 'Marge (€)', 'Prix de vente (€)', 'Prix site (FCFA)', 'Stock', 'Statut'];
+$tete = ['●', 'Fournisseur', 'Réf', 'Code modèle', 'Montre', 'Catégorie', "Prix d'achat (€)", 'Frais (€)', 'Marge (€)', 'Prix de vente (€)', 'Prix site (FCFA)', 'Stock', 'Statut'];
 $L = [1 => [cell(0, 1, 'Montres par fournisseur', S_TITRE)], 2 => [cell(0, 2, $maj . '  ·  ' . FORMULE, S_SOUS)]];
 $L[4] = array_map(fn($i) => cell($i, 4, $tete[$i], S_TETE), array_keys($tete));
 $r = 5;
@@ -146,19 +146,19 @@ foreach ($rows as $p) {
     $stock = (int)$p['stock'];
     $L[$r] = [
         cell(0, $r, '', $pastille($f)),
-        cell(1, $r, $f['nom'] ?? 'Non indiqué', S_TXT), cell(2, $r, $p['ref'], S_TXT), cell(3, $r, $p['nom'], S_TXT),
-        cell(4, $r, CATEGORIES[$p['cat']] ?? $p['cat'], S_TXT),
-        cell(5, $r, $a, S_EUR), cell(6, $r, $a !== null ? frais_achat($a) : null, S_EUR), cell(7, $r, $a !== null ? marge_achat($a) : null, S_EUR),
-        cell(8, $r, $a !== null ? vente_euros($a) : null, S_EUR), cell(9, $r, (int)$p['prix'], S_FCFA),
-        cell(10, $r, $stock, $stock <= 0 ? S_EPUISE : S_ENT), cell(11, $r, !$p['actif'] ? 'Retirée' : ($stock <= 0 ? 'Épuisée' : 'En ligne'), S_TXT),
+        cell(1, $r, $f['nom'] ?? 'Non indiqué', S_TXT), cell(2, $r, $p['ref'], S_TXT), cell(3, $r, $p['modele'] ?? '', S_TXT), cell(4, $r, $p['nom'], S_TXT),
+        cell(5, $r, CATEGORIES[$p['cat']] ?? $p['cat'], S_TXT),
+        cell(6, $r, $a, S_EUR), cell(7, $r, $a !== null ? frais_achat($a) : null, S_EUR), cell(8, $r, $a !== null ? marge_achat($a) : null, S_EUR),
+        cell(9, $r, $a !== null ? vente_euros($a) : null, S_EUR), cell(10, $r, (int)$p['prix'], S_FCFA),
+        cell(11, $r, $stock, $stock <= 0 ? S_EPUISE : S_ENT), cell(12, $r, !$p['actif'] ? 'Retirée' : ($stock <= 0 ? 'Épuisée' : 'En ligne'), S_TXT),
     ];
     $r++;
 }
 $fin = $r - 1; $r++;
-$L[$r] = [cell(0, $r, '', S_TOT), cell(1, $r, 'Stock en ligne', S_TOT), cell(2, $r, '', S_TOT), cell(3, $r, 'Prix d\'achat, marge prévue et prix site × pièces en stock', S_TOT), cell(4, $r, '', S_TOT),
-          cell(5, $r, round($tot['achat'], 2), S_TOT_EUR), cell(6, $r, '', S_TOT), cell(7, $r, round($tot['marge'], 2), S_TOT_EUR), cell(8, $r, '', S_TOT),
-          cell(9, $r, $tot['fcfa'], S_TOT_FCFA), cell(10, $r, $tot['pieces'], S_TOT_ENT), cell(11, $r, '', S_TOT)];
-$montres = feuille($L, [4, 16, 11, 62, 16, 15, 11, 11, 16, 16, 8, 10], 4, "A4:L$fin", ['A1:L1', 'A2:L2'], [1 => 26, 4 => 30]);
+$L[$r] = [cell(0, $r, '', S_TOT), cell(1, $r, 'Stock en ligne', S_TOT), cell(2, $r, '', S_TOT), cell(3, $r, '', S_TOT), cell(4, $r, 'Prix d\'achat, marge prévue et prix site × pièces en stock', S_TOT), cell(5, $r, '', S_TOT),
+          cell(6, $r, round($tot['achat'], 2), S_TOT_EUR), cell(7, $r, '', S_TOT), cell(8, $r, round($tot['marge'], 2), S_TOT_EUR), cell(9, $r, '', S_TOT),
+          cell(10, $r, $tot['fcfa'], S_TOT_FCFA), cell(11, $r, $tot['pieces'], S_TOT_ENT), cell(12, $r, '', S_TOT)];
+$montres = feuille($L, [4, 16, 11, 20, 52, 16, 15, 11, 11, 16, 16, 8, 10], 4, "A4:M$fin", ['A1:M1', 'A2:M2'], [1 => 26, 4 => 30]);
 
 // ---------- onglet « Fournisseurs » ----------
 $tete = ['●', 'Fournisseur', 'Couleur de la pastille', 'Montres en ligne', 'Ajouté le', 'Site du fournisseur'];

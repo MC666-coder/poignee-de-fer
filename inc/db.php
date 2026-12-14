@@ -240,6 +240,8 @@ function db(): PDO {
         $maj->execute(['https://montres-outlet.com/vente-flash', 'Montre_outlet']);
         $maj->execute(['https://watchclick.com/', 'WatchClick']);
     }
+    // Code modèle du fabricant (ex. MTP-1302PD-7A1VEF) : admin, PDF et Excel seulement, jamais sur le site public
+    if (!colonne_existe($pdo, 'produits', 'modele')) $pdo->exec('ALTER TABLE produits ADD COLUMN modele VARCHAR(40) NULL');
     if (!colonne_existe($pdo, 'produits', 'prix_achat')) $pdo->exec('ALTER TABLE produits ADD COLUMN prix_achat DECIMAL(9,2) NULL');
 
     // Coffrets cadeaux : 2 montres ou plus du catalogue, prix = somme des montres moins la remise du coffret

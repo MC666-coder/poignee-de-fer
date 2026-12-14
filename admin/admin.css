@@ -410,3 +410,14 @@ details.panel>summary{cursor:pointer}
 .oc-four em{font-style:normal;color:var(--soft)}
 .oc-four.multi{display:grid;gap:5px}
 .oc-four.multi div{display:flex;align-items:center;gap:8px}
+/* Réf Poignée de Fer et code modèle du fabricant (admin seulement) */
+.codes{display:flex;flex-wrap:wrap;gap:6px;margin:3px 0 2px}
+.code-pf,.code-mod{display:inline-block;font:600 12px/1.5 ui-monospace,Consolas,monospace;padding:0 7px;border-radius:6px;letter-spacing:.02em;white-space:nowrap}
+.code-pf{background:rgba(240,201,164,.14);color:#f0c9a4}
+.code-mod{background:rgba(55,138,221,.16);color:#9cc6f0}
+.oc-four .code-mod{margin-left:2px}
+.modele-l{margin-top:12px}
+.modele-l input{font-family:ui-monospace,Consolas,monospace;text-transform:uppercase}
+.hint-code{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(55,138,221,.12);border:1px solid rgba(55,138,221,.35);border-radius:10px;padding:9px 12px;font-size:13.5px;color:#cfe2f7;margin:2px 0 10px}
+.hint-code[hidden]{display:none}
+.hint-code b{font-family:ui-monospace,Consolas,monospace;color:#9cc6f0}

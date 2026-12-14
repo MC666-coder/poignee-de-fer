@@ -86,6 +86,7 @@ document.querySelectorAll("table.stack").forEach(t => {
         <div class="info">
           <small>${label(p.cat)}</small>
           <h3>${esc(p.nom)}</h3>
+          <span class="ref">Réf. ${esc(p.id)}</span>
           <p>${esc(p.desc)}</p>
           ${p.promo && finPromo(p.promo.fin) && !p.epuise ? `<em class="fin">${finPromo(p.promo.fin)}</em>` : ""}
           <div class="row">${prixHtml(p.prix, p.prix_avant)}

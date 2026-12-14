@@ -197,13 +197,13 @@ function donnees_tableau(): array {
 
     // Fournisseur de chaque montre (pastille + « À commander chez ») : admin seulement
     $fourn = [];
-    foreach (db()->query('SELECT p.ref, p.nom, f.nom AS fnom, f.couleur FROM produits p LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id') as $m)
-        $fourn[$m['ref']] = ['ref' => $m['ref'], 'nom' => nom_court($m['nom']), 'fournisseur' => $m['fnom'], 'couleur' => $m['couleur']];
+    foreach (db()->query('SELECT p.ref, p.nom, p.modele, f.nom AS fnom, f.couleur FROM produits p LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id') as $m)
+        $fourn[$m['ref']] = ['ref' => $m['ref'], 'nom' => nom_court($m['nom']), 'modele' => $m['modele'], 'fournisseur' => $m['fnom'], 'couleur' => $m['couleur']];
 
     $cmd = [];
     foreach ($rows as $r) {
         $refs = array_filter(explode(',', (string)$r['montres'])) ?: [$r['ref']];
-        $achat = array_values(array_map(fn($ref) => $fourn[$ref] ?? ['ref' => $ref, 'nom' => $ref, 'fournisseur' => null, 'couleur' => null], $refs));
+        $achat = array_values(array_map(fn($ref) => $fourn[$ref] ?? ['ref' => $ref, 'nom' => $ref, 'modele' => null, 'fournisseur' => null, 'couleur' => null], $refs));
         $invite = !$r['client_id'];
         $tel = $r['tel_cmd'] ?: $r['telephone'];
         // Client sans compte pas encore prévenu de l'étape actuelle : bouton WhatsApp avec le message prêt
