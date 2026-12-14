@@ -45,6 +45,7 @@ select option{background:#2a1b12}
 .info small{color:var(--brun)}
 .info h3{color:#22160f}
 .info p{color:#6e5a4b}
+.info .ref{color:#6e5a4b}
 .price{color:var(--brun)}
 .badge{background:#22160f;border-color:#22160f;color:var(--gold2)}
 
