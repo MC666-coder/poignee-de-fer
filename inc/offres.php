@@ -5,8 +5,10 @@
 //    moins la remise du coffret (en %), arrondi à 500 FCFA.
 //  · Coffret « sur mesure » : le client choisit ses montres sur le site, même calcul
 //    avec la remise réglée dans l'admin (page Coffrets).
-//  · Promotion : -X % ou -X FCFA sur une montre ou un coffret, avec dates facultatives.
-//    Elle s'applique au prix affiché et au prix enregistré dans la commande.
+//  · Promotion : -X % ou -X FCFA sur une ou plusieurs montres, sur toute une marque ou sur un coffret,
+//    avec dates facultatives. Elle s'applique au prix affiché et au prix enregistré dans la commande.
+//    Priorité : la promotion propre à une montre l'emporte sur celle de sa marque ;
+//    à égalité, la plus récente gagne.
 // ============================================================
 
 // Thème d'un coffret : texte libre choisi par l'équipe (ex. « Saint-Valentin », « Pour les jumeaux »).
@@ -32,15 +34,39 @@ function remise_sur_mesure(): int {
 }
 
 // ---------- promotions ----------
-// Promotions en cours (dates comprises), une par cible : « produit:PF-H-001 » => ligne
+// Montres de chaque promotion « montres » : id de la promotion => [réf, réf…]
+function montres_des_promos(): array {
+    static $m = null;
+    if ($m === null) {
+        $m = [];
+        foreach (db()->query('SELECT promotion_id, produit_ref FROM promotion_montres ORDER BY id') as $r) $m[(int)$r['promotion_id']][] = $r['produit_ref'];
+    }
+    return $m;
+}
+
+// Promotions en cours (dates comprises), une par cible : « produit:PF-H-001 », « marque:3 », « coffret:CF-… » => ligne
 function promos_en_cours(): array {
     static $cache = null;
     if ($cache !== null) return $cache;
     $st = db()->prepare('SELECT * FROM promotions WHERE actif = 1 AND (debut IS NULL OR debut <= ?) AND (fin IS NULL OR fin >= ?) ORDER BY id');
     $st->execute([now(), now()]);
     $cache = [];
-    foreach ($st as $p) $cache[$p['cible_type'] . ':' . $p['cible_ref']] = $p;   // la plus récente gagne
+    foreach ($st as $p) {                                                        // la plus récente gagne
+        if ($p['cible_type'] === 'montres') foreach (montres_des_promos()[(int)$p['id']] ?? [] as $ref) $cache["produit:$ref"] = $p;
+        else $cache[$p['cible_type'] . ':' . $p['cible_ref']] = $p;
+    }
     return $cache;
+}
+
+// Promotion qui s'applique vraiment à une offre : celle de la montre, sinon celle de sa marque
+function promo_de(array $o, string $type): ?array {
+    $en = promos_en_cours();
+    $p = $en["$type:{$o['id']}"] ?? null;
+    if (!$p && $type === 'produit' && !empty($o['marque'])) {
+        $mid = array_search($o['marque'], noms_marques(), true);
+        if ($mid !== false) $p = $en["marque:$mid"] ?? null;
+    }
+    return $p;
 }
 
 function prix_apres_promo(int $prix, array $promo): int {
@@ -50,7 +76,7 @@ function prix_apres_promo(int $prix, array $promo): int {
 
 // Ajoute à une offre (montre ou coffret) : prix promo, ancien prix barré, étiquette, date de fin
 function appliquer_promo(array $o, string $type): array {
-    $promo = promos_en_cours()["$type:{$o['id']}"] ?? null;
+    $promo = promo_de($o, $type);
     if (!$promo) return $o;
     $avant = (int)$o['prix'];
     $apres = prix_apres_promo($avant, $promo);

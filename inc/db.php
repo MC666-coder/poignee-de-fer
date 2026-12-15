@@ -285,6 +285,13 @@ function db(): PDO {
         actif TINYINT NOT NULL DEFAULT 1,
         cree_le DATETIME NOT NULL
     )$tail");
+    // Promotion sur plusieurs montres choisies (cible_type « montres ») : la liste des montres concernées.
+    // Une promotion sur toute une marque a cible_type « marque » et cible_ref = marques.id.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS promotion_montres (
+        id $auto,
+        promotion_id INT NOT NULL,
+        produit_ref VARCHAR(20) NOT NULL
+    )$tail");
     if (DB_DRIVER !== 'sqlite' && !reglage_brut($pdo, 'schema_theme_40')) {          // thème libre (40 caractères)
         $pdo->exec('ALTER TABLE coffrets MODIFY theme VARCHAR(40) NOT NULL');
         $pdo->prepare('INSERT INTO reglages (cle, valeur) VALUES (?, ?)')->execute(['schema_theme_40', '1']);
