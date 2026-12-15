@@ -419,3 +419,15 @@ main.legal{padding:110px max(16px,env(safe-area-inset-right,0px)) 60px max(16px,
 .voir-plus small{color:var(--soft);font-size:13px}
 /* Téléphone : la barre de filtres glisse sur le côté ; un fondu à droite montre qu'il y a d'autres filtres (Promos) */
 @media(max-width:760px){.bar:not(.fin){-webkit-mask-image:linear-gradient(90deg,#000 80%,transparent);mask-image:linear-gradient(90deg,#000 80%,transparent)}}
+
+/* Filtre par marque (sous Toutes / Homme / Femme) */
+.marques{position:relative;display:flex;justify-content:center;flex-wrap:wrap;gap:8px;margin:-14px auto 26px;max-width:900px}
+.marques[hidden]{display:none}
+.marques button{font:500 13px Manrope,sans-serif;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--gold2);cursor:pointer;letter-spacing:.02em}
+.marques button:hover{border-color:var(--gold)}
+.marques button[aria-pressed=true]{background:var(--gold2);color:#24140a;border-color:transparent}
+@media (max-width:760px){
+  .marques{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;scrollbar-width:none;margin:-8px -14px 14px;padding:0 14px;max-width:none}
+  .marques::-webkit-scrollbar{display:none}
+  .marques button{flex:none;min-height:34px;font-size:12.5px;padding:0 12px}
+}

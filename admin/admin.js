@@ -249,11 +249,12 @@ if (app) {
   let cat = init.catalogue;
   const $ = id => document.getElementById(id);
   const form = $("pform"), list = $("plist"), msg = $("fmsg");
-  let photo = null, styleEdit = null, filtreF = "", cherche = "", nbAff = 20;
+  let photo = null, styleEdit = null, filtreF = "", filtreM = "", cherche = "", nbAff = 20;
   // Recherche sans tenir compte des accents ni des majuscules
   const plat = t => String(t || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const COULEURS = init.couleurs;
   const fournDe = p => (cat.fournisseurs || []).find(f => f.id === p.fournisseur_id);
+  const marqueDe = p => (cat.marques || []).find(m => m.id === p.marque_id);
   const pastille = f => f ? `<span class="pastille" style="background:${esc(f.couleur)}" title="${esc(f.nom)}"></span>` : `<span class="pastille vide" title="Fournisseur non indiqué"></span>`;
 
   // ----- liste -----
@@ -270,9 +271,17 @@ if (app) {
     $("fourn-legende").innerHTML = (c.fournisseurs || []).map(f => `<button type="button" class="leg${filtreF == f.id ? " on" : ""}" data-f="${f.id}">${pastille(f)}${esc(f.nom)} <em>${f.montres}</em></button>`).join("")
       + (sans ? `<button type="button" class="leg${filtreF === "0" ? " on" : ""}" data-f="0">${pastille(null)}Sans fournisseur <em>${sans}</em></button>` : "");
     choixFournisseurs();
+    choixMarques();
+    // Filtre par marque de la liste
+    const sansM = c.produits.filter(p => p.actif && !p.marque_id).length;
+    if ((c.marques || []).every(m => String(m.id) !== filtreM) && !(filtreM === "0" && sansM)) filtreM = "";
+    $("p-marque").innerHTML = `<option value="">Toutes les marques</option>`
+      + (c.marques || []).filter(m => m.montres).map(m => `<option value="${m.id}" ${filtreM == m.id ? "selected" : ""}>${esc(m.nom)} (${m.montres})</option>`).join("")
+      + (sansM ? `<option value="0" ${filtreM === "0" ? "selected" : ""}>Sans marque (${sansM})</option>` : "");
     const mots = plat(cherche).split(/\s+/).filter(Boolean);
     const tous = c.produits.filter(p => (filtreF === "" || String(p.fournisseur_id || 0) === filtreF)
-      && mots.every(m => plat(`${p.nom} ${p.id} ${p.modele || ""} ${fournDe(p)?.nom || ""} ${p.cat_label}`).includes(m)));
+      && (filtreM === "" || String(p.marque_id || 0) === filtreM)
+      && mots.every(m => plat(`${p.nom} ${p.id} ${p.modele || ""} ${fournDe(p)?.nom || ""} ${marqueDe(p)?.nom || ""} ${p.cat_label}`).includes(m)));
     const vis = tous.slice(0, nbAff);
     $("p-plus").innerHTML = tous.length > nbAff
       ? `<button type="button" class="sbtn" id="p-plus-btn">Voir plus de montres</button><small>${nbAff} sur ${tous.length} montres affichées</small>` : "";
@@ -281,7 +290,7 @@ if (app) {
         <div class="th">${PF.pic(p)}${pastille(fournDe(p))}</div>
         <div><b>${esc(p.nom)}${p.actif ? "" : '<span class="pill">Retirée</span>'}</b>
           <span class="codes"><span class="code-pf">${esc(p.id)}</span>${p.modele ? `<span class="code-mod" title="Code modèle du fabricant">${esc(p.modele)}</span>` : ""}</span>
-          <small>${esc(p.cat_label)} · ${fcfa(p.prix)}${fournDe(p) ? " · " + esc(fournDe(p).nom) : ""}${p.prix_achat ? " · achat " + euros(p.prix_achat) : ""}</small>
+          <small>${marqueDe(p) ? esc(marqueDe(p).nom) + " · " : ""}${esc(p.cat_label)} · ${fcfa(p.prix)}${fournDe(p) ? " · " + esc(fournDe(p).nom) : ""}${p.prix_achat ? " · achat " + euros(p.prix_achat) : ""}</small>
           <span class="stk"><button class="sbtn mini" data-a="moins" aria-label="Retirer une pièce" ${p.stock <= 0 ? "disabled" : ""}>−</button>
             <em class="${p.stock <= 0 ? "st-ep" : p.stock === 1 ? "st-der" : "st-ok"}">${p.stock <= 0 ? "Épuisée" : p.stock === 1 ? "Dernière pièce" : p.stock + " en stock"}</em>
             <button class="sbtn mini" data-a="plus" aria-label="Ajouter une pièce">+</button></span></div>
@@ -299,6 +308,50 @@ if (app) {
     afficherListe(cat);
   });
   $("p-cherche").addEventListener("input", e => { cherche = e.target.value; nbAff = 20; afficherListe(cat); });
+  $("p-marque").addEventListener("change", e => { filtreM = e.target.value; nbAff = 20; afficherListe(cat); });
+
+  // ----- marque (filtre du site) -----
+  const cleM = t => plat(t).replace(/[\s'_-]+/g, "");
+  let marqueTouchee = false;   // la marque a été choisie à la main : on ne la devine plus d'après le nom
+  function choixMarques() {
+    const s = $("i-marque"), actuel = s.value;
+    s.innerHTML = `<option value="">Choisir la marque…</option>`
+      + (cat.marques || []).map(m => `<option value="${m.id}">${esc(m.nom)} (${m.montres})</option>`).join("")
+      + `<option value="nouvelle">+ Nouvelle marque…</option>`;
+    s.value = [...s.options].some(o => o.value === actuel) ? actuel : "";
+  }
+  function noteMarque() {
+    const nouv = $("i-marque").value === "nouvelle", n = $("marque-note");
+    $("marque-nouv").hidden = !nouv;
+    const t = form.marque_nom.value.trim();
+    if (!nouv || t.length < 2) { n.hidden = true; return; }
+    const ex = (cat.marques || []).find(m => cleM(m.nom) === cleM(t));
+    // marques proches (« Casio » → Casio Collection, Casio Vintage) : on les propose, sans empêcher la création
+    const proches = ex ? [] : (cat.marques || []).filter(m => cleM(m.nom).startsWith(cleM(t)) || cleM(t).startsWith(cleM(m.nom)));
+    n.hidden = false;
+    n.className = "marque-note " + (ex || proches.length ? "info" : "ok");
+    n.innerHTML = ex
+      ? `ℹ <b>${esc(ex.nom)}</b> existe déjà (${ex.montres} montre${ex.montres > 1 ? "s" : ""}). La montre sera rangée dedans, sans créer de doublon. <button type="button" class="lien" data-m="${ex.id}">Choisir ${esc(ex.nom)} dans la liste</button>`
+      : proches.length
+      ? `ℹ Vous cherchez peut-être : ${proches.map(m => `<button type="button" class="lien" data-m="${m.id}">${esc(m.nom)}</button>`).join(" · ")}. Sinon, la marque <b>${esc(t)}</b> sera créée en enregistrant la montre.`
+      : `✓ La marque <b>${esc(t)}</b> sera créée en enregistrant la montre. Sa pastille apparaîtra sur le site.`;
+  }
+  // Nouvelle montre : la marque est devinée d'après le nom tant qu'on ne l'a pas choisie soi-même
+  function devinerMarque() {
+    if (marqueTouchee || form.ref.value) return;
+    const nom = " " + plat(form.nom.value).replace(/[^a-z0-9]+/g, " ") + " ";
+    const m = [...(cat.marques || [])].sort((a, b) => b.nom.length - a.nom.length)
+      .find(m => plat(m.nom).split(/[^a-z0-9]+/).filter(Boolean).every(w => nom.includes(" " + w + " ")));
+    $("i-marque").value = m ? String(m.id) : "";
+    noteMarque();
+  }
+  $("i-marque").addEventListener("change", () => { marqueTouchee = true; noteMarque(); if ($("i-marque").value === "nouvelle") form.marque_nom.focus(); });
+  form.marque_nom.addEventListener("input", noteMarque);
+  form.nom.addEventListener("input", devinerMarque);
+  $("marque-note").addEventListener("click", ev => {
+    const b = ev.target.closest("button[data-m]"); if (!b) return;
+    $("i-marque").value = b.dataset.m; marqueTouchee = true; form.marque_nom.value = ""; noteMarque();
+  });
   $("p-plus").addEventListener("click", ev => {
     if (!ev.target.closest("#p-plus-btn")) return;
     nbAff += 20; afficherListe(cat);
@@ -407,6 +460,9 @@ if (app) {
     choixFournisseurs();
     if (p && p.fournisseur_id) { const r = form.querySelector(`input[name=fournisseur][value="${p.fournisseur_id}"]`); if (r) r.checked = true; }
     $("fourn-nouv").hidden = true;
+    choixMarques();
+    $("i-marque").value = p && p.marque_id ? String(p.marque_id) : "";
+    marqueTouchee = !!p; noteMarque();
     calcPrix();
     photo = p ? p.img : null;
     styleEdit = p && !p.img ? (({caseC, dial, strap, hand, small, links, square, chrono, duo}) => ({caseC, dial, strap, hand, small, links, square, chrono, duo}))(p) : null;

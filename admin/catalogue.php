@@ -78,6 +78,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!fournisseur((int)$fourn_choix)) $err[] = "Ce fournisseur n'existe plus. Rechargez la page.";
         else $fourn_id = (int)$fourn_choix;
     } else $err[] = 'Choisissez le fournisseur de la montre (ou ajoutez-en un nouveau).';
+    // Marque (filtre du site) : choisie dans la liste, ou nouvelle (si elle existe déjà sous une autre écriture, on reprend l'existante)
+    $marque_choix = (string)($_POST['marque'] ?? '');
+    $marque_id = null; $nouvelle_marque = null;
+    if ($marque_choix === 'nouvelle') {
+        $mn = trim(preg_replace('/\s+/u', ' ', (string)($_POST['marque_nom'] ?? '')));
+        if (mb_strlen($mn) < 2 || mb_strlen($mn) > 60) $err[] = 'Donnez le nom de la nouvelle marque (2 à 60 caractères).';
+        elseif ($ex = marque_existante($mn)) $marque_id = $ex['id'];
+        else $nouvelle_marque = $mn;
+    } elseif ($marque_choix !== '' && isset(noms_marques()[(int)$marque_choix])) $marque_id = (int)$marque_choix;
+    elseif ($marque_choix !== '') $err[] = "Cette marque n'existe plus. Rechargez la page.";
+    else $err[] = 'Choisissez la marque de la montre (ou ajoutez-en une nouvelle) : elle sert au filtre du site.';
 
     $img = $p['img'] ?? null;
     $nouvelle = null;
@@ -104,21 +115,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $fourn_id = creer_fournisseur(...$nouveau_fourn);
         journaliser($moi, 'catalogue', 'fournisseur', '', "a ajouté le fournisseur « {$nouveau_fourn[0]} »");
     }
+    if ($nouvelle_marque) {
+        $marque_id = creer_marque($nouvelle_marque);
+        journaliser($moi, 'catalogue', 'marque', '', "a ajouté la marque « $nouvelle_marque »");
+    }
     if ($p) {
-        db()->prepare('UPDATE produits SET nom = ?, prix = ?, cat = ?, description = ?, badge = ?, img = ?, stock = ?, fournisseur_id = ?, prix_achat = ?, modele = ? WHERE id = ?')
-            ->execute([$nom, $prix, $cat, $desc ?: null, $badge ?: null, $img, $stock, $fourn_id, $achat, $modele ?: null, $p['id']]);
+        db()->prepare('UPDATE produits SET nom = ?, prix = ?, cat = ?, description = ?, badge = ?, img = ?, stock = ?, fournisseur_id = ?, prix_achat = ?, modele = ?, marque_id = ? WHERE id = ?')
+            ->execute([$nom, $prix, $cat, $desc ?: null, $badge ?: null, $img, $stock, $fourn_id, $achat, $modele ?: null, $marque_id, $p['id']]);
         $ref = $p['ref'];
         $msg = "« $nom » est mise à jour.";
         $diff = difference_produit($p, ['nom' => $nom, 'prix' => $prix, 'cat' => $cat, 'description' => $desc ?: null, 'badge' => $badge ?: null, 'img' => $img]);
         if ((string)$p['modele'] !== $modele) $diff[] = 'code modèle → ' . ($modele ?: 'vide');
+        if ((int)$p['marque_id'] !== (int)$marque_id) $diff[] = 'marque → ' . (noms_marques()[$marque_id] ?? '?');
         if ((int)$p['stock'] !== $stock) $diff[] = "stock {$p['stock']} → $stock";
         if ((int)$p['fournisseur_id'] !== (int)$fourn_id) $diff[] = 'fournisseur → ' . (fournisseur($fourn_id)['nom'] ?? '?');
         if ((float)$p['prix_achat'] !== (float)$achat) $diff[] = "prix d'achat → " . ($achat === null ? 'vide' : number_format($achat, 2, ',', ' ') . ' €');
         if ($diff) journaliser($moi, 'catalogue', 'modifiee', $ref, "a modifié « $nom » : " . implode(', ', $diff));
     } else {
         $ref = nouvelle_ref();
-        db()->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, stock, fournisseur_id, prix_achat, modele, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-            ->execute([$ref, $nom, $cat, $prix, $desc ?: null, $img, $badge ?: null, $stock, $fourn_id, $achat, $modele ?: null, now()]);
+        db()->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, stock, fournisseur_id, prix_achat, modele, marque_id, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$ref, $nom, $cat, $prix, $desc ?: null, $img, $badge ?: null, $stock, $fourn_id, $achat, $modele ?: null, $marque_id, now()]);
         $msg = "« $nom » est ajoutée à la collection, en première position.";
         journaliser($moi, 'catalogue', 'ajoutee', $ref, "a ajouté « $nom » au catalogue (" . CATEGORIES[$cat] . ' · ' . fcfa($prix) . ')');
     }
@@ -145,6 +161,13 @@ admin_haut('Catalogue', 'catalogue');
         <label>Prix d'achat (€) <input name="prix_achat" inputmode="decimal" placeholder="67,80"></label>
       </div>
       <div class="hint-code" id="hint-code" hidden></div>
+      <div class="two-col marque-l">
+        <label>Marque <span class="opt">(filtre du site)</span>
+          <select name="marque" id="i-marque"></select></label>
+        <label id="marque-nouv" hidden>Nom de la nouvelle marque
+          <input name="marque_nom" maxlength="60" placeholder="Seiko" autocomplete="off"></label>
+      </div>
+      <div class="marque-note" id="marque-note" hidden></div>
       <div class="calc" id="calc-prix" aria-live="polite"></div>
       <fieldset class="fourn-box">
         <legend>Fournisseur <span class="opt">(visible seulement dans l'admin)</span></legend>
@@ -194,7 +217,10 @@ admin_haut('Catalogue', 'catalogue');
   <div class="head" style="margin-bottom:10px"><h2 style="margin:0">Montres (<span id="pcount">0</span>)</h2>
     <a class="sbtn" href="catalogue_excel.php" download title="Toutes les montres, fournisseurs, prix d'achat, frais, marge, prix et stock : fabriqué à l'instant, donc toujours à jour">Télécharger le fichier Excel (.xlsx)</a></div>
   <div class="fourn-legende" id="fourn-legende" aria-label="Fournisseurs : cliquez pour filtrer"></div>
-  <input type="search" id="p-cherche" class="p-cherche" placeholder="Rechercher une montre : nom, référence ou fournisseur" aria-label="Rechercher une montre" autocomplete="off">
+  <div class="p-filtres">
+    <input type="search" id="p-cherche" class="p-cherche" placeholder="Rechercher une montre : nom, référence, marque ou fournisseur" aria-label="Rechercher une montre" autocomplete="off">
+    <select id="p-marque" class="p-marque" aria-label="Filtrer par marque"></select>
+  </div>
   <div class="stock-bar">
     <span id="stock-resume" aria-live="polite"></span>
     <label class="sans"><input type="checkbox" id="epuisees-vis" style="width:auto;min-height:0"> Laisser les montres épuisées visibles sur le site (mention « Épuisée »)</label>

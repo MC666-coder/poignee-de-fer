@@ -116,7 +116,8 @@ document.querySelectorAll("table.stack").forEach(t => {
 const grid = document.getElementById("grid");
 if (grid && window.PRODUITS) {
   let P = window.PRODUITS, C = window.COFFRETS || [], REM = window.REMISE_SM ?? 10, PV = window.PRODUITS_V;
-  let filtre = "tous", tri = "";
+  let filtre = "tous", tri = "", marque = "";
+  const rangMarques = document.getElementById("marques");
   // Les montres s'affichent par paquets de 20 (bouton « Voir plus ») : la page reste courte sur téléphone
   const PAQUET = 20;
   let nbVisibles = PAQUET, liste = [], decalage = 0;
@@ -180,7 +181,24 @@ if (grid && window.PRODUITS) {
   function render() {
     // Filtre « Coffrets » : les coffrets préparés, puis toutes les montres pour composer le sien
     let montres = P.filter(p => filtre === "tous" || filtre === "coffrets" || p.cat === filtre || (p.cat === "mixte" && (filtre === "homme" || filtre === "femme")) || (filtre === "promos" && p.promo));
-    let coffrets = filtre === "coffrets" || filtre === "tous" ? C : filtre === "promos" ? C.filter(o => o.promo) : [];
+    // Pastilles des marques présentes dans ce filtre (les plus fournies d'abord) ; une marque absente ici n'apparaît pas
+    const parMarque = {};
+    montres.forEach(p => { if (p.marque) parMarque[p.marque] = (parMarque[p.marque] || 0) + 1; });
+    // ordre fixe (nombre total de montres de la marque) : les pastilles ne bougent pas quand on passe d'Homme à Femme
+    const total = {};
+    P.forEach(p => { if (p.marque) total[p.marque] = (total[p.marque] || 0) + 1; });
+    const noms = Object.keys(parMarque).sort((a, b) => total[b] - total[a] || a.localeCompare(b, "fr"));
+    if (marque && !parMarque[marque]) marque = "";
+    if (rangMarques) {
+      rangMarques.hidden = noms.length < 2;
+      rangMarques.innerHTML = `<button type="button" data-m="" aria-pressed="${!marque}">Toutes marques</button>`
+        + noms.map(n => `<button type="button" data-m="${esc(n)}" aria-pressed="${marque === n}">${esc(n)}</button>`).join("");
+      // téléphone : la pastille choisie reste visible dans la rangée qui défile
+      const on = rangMarques.querySelector("[aria-pressed=true]");
+      if (on && rangMarques.scrollWidth > rangMarques.clientWidth) rangMarques.scrollLeft = on.offsetLeft - (rangMarques.clientWidth - on.offsetWidth) / 2;
+    }
+    if (marque) montres = montres.filter(p => p.marque === marque);
+    let coffrets = filtre === "coffrets" ? C : marque ? [] : filtre === "tous" ? C : filtre === "promos" ? C.filter(o => o.promo) : [];
     if (tri) { const s = (a, b) => tri === "asc" ? a.prix - b.prix : b.prix - a.prix; montres = [...montres].sort(s); coffrets = [...coffrets].sort(s); }
     const cartesCoffrets = coffrets.map((o, i) => carteCoffret(o, i)).join("");
     liste = montres; decalage = coffrets.length;
@@ -206,6 +224,14 @@ if (grid && window.PRODUITS) {
     render();
   }
   document.querySelectorAll(".bar button").forEach(b => b.addEventListener("click", () => setFilter(b.dataset.f)));
+  if (rangMarques) rangMarques.addEventListener("click", e => {
+    const b = e.target.closest("button[data-m]"); if (!b) return;
+    marque = b.dataset.m; nbVisibles = PAQUET;
+    render();
+    // garde la rangée des marques en vue (le haut de la collection) après le filtrage
+    const haut = rangMarques.getBoundingClientRect().top;
+    if (haut < 60) scrollTo({top: scrollY + haut - 130, behavior: "smooth"});
+  });
   // Fondu à droite de la barre de filtres tant qu'il reste des filtres cachés (téléphone)
   const barre = document.querySelector(".bar");
   if (barre) {

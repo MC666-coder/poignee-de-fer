@@ -51,6 +51,7 @@ $c = client();
       <button data-f="promos" aria-pressed="false">Promos</button>
       <select id="sort" aria-label="Trier par prix"><option value="">Trier</option><option value="asc">Prix croissant</option><option value="desc">Prix décroissant</option></select>
     </div>
+    <div class="marques" id="marques" role="group" aria-label="Filtrer par marque" hidden></div>
     <div class="grid" id="grid"></div>
   </div>
 </section>

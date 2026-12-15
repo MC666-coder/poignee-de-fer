@@ -421,3 +421,20 @@ details.panel>summary{cursor:pointer}
 .hint-code{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:rgba(55,138,221,.12);border:1px solid rgba(55,138,221,.35);border-radius:10px;padding:9px 12px;font-size:13.5px;color:#cfe2f7;margin:2px 0 10px}
 .hint-code[hidden]{display:none}
 .hint-code b{font-family:ui-monospace,Consolas,monospace;color:#9cc6f0}
+
+/* Marque de la montre (filtre du site) */
+.marque-l{margin:2px 0 4px}
+.marque-note{border-radius:10px;padding:9px 12px;font-size:13.5px;line-height:1.45;margin:0 0 10px}
+.marque-note[hidden]{display:none}
+.marque-note.ok{background:rgba(123,224,164,.1);border:1px solid rgba(123,224,164,.35);color:#c4f1d7}
+.marque-note.info{background:rgba(55,138,221,.12);border:1px solid rgba(55,138,221,.35);color:#cfe2f7}
+.marque-note b{color:#fff;font-weight:600}
+.marque-note .lien{color:#9cc6f0;font-size:13.5px;margin-left:4px}
+.p-filtres{display:grid;grid-template-columns:1fr auto;gap:8px;margin:0 0 12px}
+.p-filtres .p-cherche{margin:0}
+.p-marque{min-width:200px}
+@media (max-width:640px){.p-filtres{grid-template-columns:1fr}.p-marque{min-width:0}}
+.p-marque,.f select{font:15px Manrope,sans-serif;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid rgba(255,255,255,.16);background:rgba(8,10,22,.55);color:var(--ivory);margin-top:6px}
+.p-marque{margin-top:0}
+.p-marque option,.f select option{background:#121a33;color:var(--ivory)}
+.f select:focus,.p-marque:focus{border-color:var(--gold);outline:none}

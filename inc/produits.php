@@ -32,7 +32,37 @@ function produit_vers_page(array $r): array {
         'id' => $r['ref'], 'nom' => $r['nom'], 'cat' => $r['cat'], 'prix' => (int)$r['prix'],
         'desc' => (string)$r['description'], 'img' => $r['img'] ?: null, 'badge' => $r['badge'] ?: null,
         'epuise' => (int)($r['stock'] ?? 1) <= 0,
+        'marque' => noms_marques()[(int)($r['marque_id'] ?? 0)] ?? null,
     ]);
+}
+
+// ----- marques (filtre du site) -----
+function noms_marques(bool $relire = false): array {
+    static $n = null;
+    if ($n === null || $relire) $n = array_column(db()->query('SELECT id, nom FROM marques')->fetchAll(), 'nom', 'id');
+    return $n;
+}
+// Liste pour l'admin, avec le nombre de montres en ligne de chaque marque (les plus fournies d'abord)
+function marques(): array {
+    $l = db()->query('SELECT m.id, m.nom, COUNT(p.id) AS montres FROM marques m LEFT JOIN produits p ON p.marque_id = m.id AND p.actif = 1
+                      GROUP BY m.id, m.nom ORDER BY montres DESC, m.nom')->fetchAll();
+    foreach ($l as &$m) { $m['id'] = (int)$m['id']; $m['montres'] = (int)$m['montres']; }
+    return $l;
+}
+// Compare deux noms de marque sans tenir compte des majuscules, accents et espaces (« FESTINA » = « Festina »)
+function cle_marque(string $nom): string {
+    $t = mb_strtolower(trim(preg_replace('/\s+/u', ' ', $nom)));
+    $t = class_exists('Normalizer') ? preg_replace('/\p{Mn}/u', '', Normalizer::normalize($t, Normalizer::FORM_D)) : $t;
+    return str_replace([' ', '-', '_', "'"], '', $t);
+}
+function marque_existante(string $nom): ?array {
+    foreach (marques() as $m) if (cle_marque($m['nom']) === cle_marque($nom)) return $m;
+    return null;
+}
+function creer_marque(string $nom): int {
+    db()->prepare('INSERT INTO marques (nom, cree_le) VALUES (?, ?)')->execute([$nom, now()]);
+    noms_marques(true);
+    return (int)db()->lastInsertId();
 }
 
 // Les montres épuisées restent visibles (« Épuisée ») sauf si l'équipe choisit de les masquer (Admin → Catalogue)
@@ -63,10 +93,12 @@ function catalogue_admin(): array {
         $p['fournisseur_id'] = $r['fournisseur_id'] !== null ? (int)$r['fournisseur_id'] : null;
         $p['prix_achat'] = $r['prix_achat'] !== null ? (float)$r['prix_achat'] : null;
         $p['modele'] = $r['modele'] ?? null;
+        $p['marque_id'] = $r['marque_id'] !== null ? (int)$r['marque_id'] : null;
         $list[] = $p;
     }
     $fourn = fournisseurs();
-    return ['produits' => $list, 'fournisseurs' => $fourn, 'epuisees_visibles' => epuisees_visibles(), 'v' => md5(json_encode([$list, $fourn]) . (int)epuisees_visibles())];
+    $marques = marques();
+    return ['produits' => $list, 'fournisseurs' => $fourn, 'marques' => $marques, 'epuisees_visibles' => epuisees_visibles(), 'v' => md5(json_encode([$list, $fourn, $marques]) . (int)epuisees_visibles())];
 }
 
 // Montres en ligne pour le site + empreinte (la collection se met à jour toute seule)

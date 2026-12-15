@@ -243,6 +243,16 @@ function db(): PDO {
     // Code modèle du fabricant (ex. MTP-1302PD-7A1VEF) : admin, PDF et Excel seulement, jamais sur le site public
     if (!colonne_existe($pdo, 'produits', 'modele')) $pdo->exec('ALTER TABLE produits ADD COLUMN modele VARCHAR(40) NULL');
     if (!colonne_existe($pdo, 'produits', 'prix_achat')) $pdo->exec('ALTER TABLE produits ADD COLUMN prix_achat DECIMAL(9,2) NULL');
+    // Marques (filtre du site) : choisies dans l'admin ; les montres déjà en base sont rangées d'après leur nom
+    $pdo->exec("CREATE TABLE IF NOT EXISTS marques (
+        id $auto,
+        nom VARCHAR(60) NOT NULL UNIQUE,
+        cree_le DATETIME NOT NULL
+    )$tail");
+    if (!colonne_existe($pdo, 'produits', 'marque_id')) {
+        $pdo->exec('ALTER TABLE produits ADD COLUMN marque_id INT NULL');
+        ranger_marques($pdo);
+    }
 
     // Coffrets cadeaux : 2 montres ou plus du catalogue, prix = somme des montres moins la remise du coffret
     $pdo->exec("CREATE TABLE IF NOT EXISTS coffrets (
@@ -303,6 +313,28 @@ function reglage_brut(PDO $pdo, string $cle): ?string {
     $st->execute([$cle]);
     $v = $st->fetchColumn();
     return $v === false ? null : $v;
+}
+
+// Range une fois les montres existantes dans leur marque, d'après le nom (Casio : Vintage ou Collection)
+function ranger_marques(PDO $pdo): void {
+    $connues = ['Tommy Hilfiger', 'Michael Kors', 'Daniel Wellington', 'Emporio Armani', 'Hugo Boss', 'Festina', 'Diesel', 'Guess'];
+    $ids = [];
+    $id = function (string $nom) use ($pdo, &$ids): int {
+        if (!isset($ids[$nom])) {
+            $st = $pdo->prepare('SELECT id FROM marques WHERE nom = ?'); $st->execute([$nom]);
+            $ids[$nom] = (int)($st->fetchColumn() ?: 0);
+            if (!$ids[$nom]) { $pdo->prepare('INSERT INTO marques (nom, cree_le) VALUES (?, ?)')->execute([$nom, date('Y-m-d H:i:s')]); $ids[$nom] = (int)$pdo->lastInsertId(); }
+        }
+        return $ids[$nom];
+    };
+    $maj = $pdo->prepare('UPDATE produits SET marque_id = ? WHERE id = ?');
+    foreach ($pdo->query('SELECT id, nom FROM produits WHERE marque_id IS NULL')->fetchAll() as $p) {
+        $n = mb_strtolower($p['nom']);
+        $m = null;
+        if (str_contains($n, 'casio')) $m = str_contains($n, 'vintage') ? 'Casio Vintage' : 'Casio Collection';
+        else foreach ($connues as $c) if (str_contains($n, mb_strtolower($c))) { $m = $c; break; }
+        if ($m) $maj->execute([$id($m), $p['id']]);
+    }
 }
 
 function colonne_existe(PDO $pdo, string $table, string $col): bool {
