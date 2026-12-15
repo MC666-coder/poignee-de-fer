@@ -117,6 +117,111 @@ const grid = document.getElementById("grid");
 if (grid && window.PRODUITS) {
   let P = window.PRODUITS, C = window.COFFRETS || [], REM = window.REMISE_SM ?? 10, PV = window.PRODUITS_V;
   let filtre = "tous", tri = "", marque = "";
+
+  // ----- recherche : nom, marque, couleur, pour lui / pour elle, réf PF ; tolère les fautes de frappe -----
+  // Les mots sont simplifiés (accents, majuscules, doubles lettres, c/k/q, ph/f, y/i, féminin et pluriel),
+  // puis comparés : mot exact ou début de mot d'abord, sinon 1 faute (2 pour les mots de 8 lettres et plus).
+  // Les mots de 3 lettres ou moins doivent être exacts. Seules les réfs Poignée de Fer sont reconnues.
+  const VIDES = new Set(["montre", "montres", "et", "en", "a", "avec", "de", "d", "du", "la", "le", "les", "l", "pour", "un", "une", "des"]);
+  const SYNO = {or: "dore", gold: "dore", golden: "dore", silver: "argent", argente: "argent", blanche: "blanc", black: "noir", white: "blanc",
+    lui: "homme", hommes: "homme", elle: "femme", femmes: "femme", dame: "femme", fille: "femme", garcon: "homme", mixte: "homme femme",
+    acier: "acier", inox: "acier", marron: "brun", chocolat: "brun", cuivre: "cuivre", digital: "digitale", numerique: "digitale"};
+  const plat = t => String(t || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const sonne = w => {                                       // forme simplifiée d'un mot (déjà sans accents)
+    const pluriel = w.length > 4 && /[^s]s$/.test(w);          // « bleus » -> « bleu », mais « guess » reste « gues »
+    let x = w.replace(/ph/g, "f").replace(/[ckq]+/g, "k").replace(/y/g, "i").replace(/(.)\1+/g, "$1");
+    if (pluriel) x = x.slice(0, -1);
+    while (x.length > 3 && x.endsWith("e")) x = x.slice(0, -1);
+    return x;
+  };
+  const motsDe = t => plat(t).split(/[^a-z0-9]+/).filter(w => w && !VIDES.has(w));
+  const variantes = w => [...new Set((SYNO[w] ? SYNO[w].split(" ").concat(w) : [w]).map(sonne))];
+  const clesDe = t => motsDe(t).flatMap(variantes);
+  const groupesDe = t => motsDe(t).map(w => Object.assign(variantes(w), {long: w.length}));            // recherche : chaque mot tapé, avec ses variantes (l'une OU l'autre)
+  // distance entre deux mots (lettres en trop, en moins, remplacées ou inversées)
+  function ecart(a, b, max) {
+    if (Math.abs(a.length - b.length) > max) return max + 1;
+    let p2 = [], p = Array.from({length: b.length + 1}, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+      const c = [i];
+      let mini = i;
+      for (let j = 1; j <= b.length; j++) {
+        c[j] = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) c[j] = Math.min(c[j], p2[j - 2] + 1);
+        mini = Math.min(mini, c[j]);
+      }
+      if (mini > max) return max + 1;
+      p2 = p; p = c;
+    }
+    return p[b.length];
+  }
+  // note d'un mot cherché face aux mots d'une montre : 0 = exact, 1-2 = avec faute, 3 = dans la description, null = absent
+  // long = longueur du mot tapé : une faute est pardonnée à partir de 4 lettres, deux à partir de 8
+  function noteMot(t, mots, desc, long = t.length) {
+    if (mots.some(w => w === t || (t.length >= 2 && w.startsWith(t)))) return 0;
+    if (long >= 4 && t.length >= 3) {
+      const max = long >= 8 ? 2 : 1;
+      let best = null;
+      for (const w of mots) {
+        if (w.length < 3 || w[0] !== t[0]) continue;              // la première lettre doit être la bonne
+        const d = ecart(t, w, max);
+        if (d <= max && (best === null || d < best)) best = d;
+      }
+      if (best !== null) return best;
+    }
+    if (desc.some(w => w === t || (t.length >= 4 && w.startsWith(t)))) return 3;
+    return null;
+  }
+  const refCle = ref => { const m = String(ref).toLowerCase().match(/^pf-([a-z])-0*(\d+)$/); return m ? m[1] + m[2] : ""; };
+  const CATS = {homme: "homme", femme: "femme", mixte: "homme femme"};
+  const fiches = new WeakMap();                                // index de recherche de chaque montre / coffret
+  const ficheDe = o => {
+    let f = fiches.get(o);
+    if (!f) {
+      const textes = o.montres ? [o.nom, o.theme_label, "coffret", ...o.montres.map(m => m.nom)] : [o.nom, o.marque, CATS[o.cat] || ""];
+      f = {mots: [...new Set(textes.flatMap(clesDe))], desc: [...new Set(clesDe(o.desc || ""))], ref: o.montres ? "" : refCle(o.id)};
+      fiches.set(o, f);
+    }
+    return f;
+  };
+  let q = "", qGroupes = [], qRef = "";
+  const noteGroupe = (g, mots, desc) => g.reduce((best, t) => { const x = noteMot(t, mots, desc, g.long); return x !== null && (best === null || x < best) ? x : best; }, null);
+  // note d'une montre ou d'un coffret pour la recherche en cours (plus petite = plus proche), null = ne correspond pas
+  function note(o) {
+    if (!q) return 0;
+    const f = ficheDe(o);
+    if (qRef) return f.ref === qRef ? 0 : null;
+    let n = 0;
+    for (const g of qGroupes) { const x = noteGroupe(g, f.mots, f.desc); if (x === null) return null; n += x; }
+    return n;
+  }
+  // surligne dans un texte les mots qui correspondent à la recherche
+  function surligner(txt) {
+    if (!q || qRef) return esc(txt);
+    return String(txt).split(/([\p{L}\p{N}]+)/u).map((m, i) => {
+      if (i % 2 === 0) return esc(m);
+      const k = clesDe(m);
+      return k.length && qGroupes.some(g => noteGroupe(g, k, []) !== null) ? `<mark>${esc(m)}</mark>` : esc(m);
+    }).join("");
+  }
+  const champ = document.getElementById("q"), effacer = document.getElementById("q-x"), info = document.getElementById("r-info");
+  function chercher(v) {
+    q = v.trim().slice(0, 60);
+    const compact = plat(q).replace(/[^a-z0-9]/g, "");
+    const m = compact.match(/^(?:pf)?([hfm])0*(\d{1,4})$/);
+    qRef = m ? m[1] + m[2] : "";
+    qGroupes = groupesDe(q);
+    if (!qGroupes.length && !qRef) q = "";
+    if (effacer) effacer.hidden = !champ.value;
+    nbVisibles = PAQUET;
+    render();
+  }
+  if (champ) {
+    let minuterie;
+    champ.addEventListener("input", () => { clearTimeout(minuterie); minuterie = setTimeout(() => chercher(champ.value), 120); });
+    champ.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); clearTimeout(minuterie); chercher(champ.value); champ.blur(); } if (e.key === "Escape") { champ.value = ""; chercher(""); } });
+    effacer.addEventListener("click", () => { champ.value = ""; chercher(""); champ.focus(); });
+  }
   const rangMarques = document.getElementById("marques");
   // Les montres s'affichent par paquets de 20 (bouton « Voir plus ») : la page reste courte sur téléphone
   const PAQUET = 20;
@@ -136,7 +241,9 @@ if (grid && window.PRODUITS) {
     const avant = nbVisibles;
     nbVisibles += PAQUET;
     grid.insertAdjacentHTML("beforeend", cartesDe(avant, nbVisibles));
-    [...grid.querySelectorAll(".card")].slice(-(nbVisibles - avant)).forEach(c => io.observe(c));
+    const nouvelles = [...grid.querySelectorAll(".card")].slice(-(nbVisibles - avant));
+    nouvelles.forEach(c => io.observe(c));
+    marquer(nouvelles);
     majPlus();
   });
   const MAXI = 6, MINI = 2;
@@ -181,6 +288,12 @@ if (grid && window.PRODUITS) {
   function render() {
     // Filtre « Coffrets » : les coffrets préparés, puis toutes les montres pour composer le sien
     let montres = P.filter(p => filtre === "tous" || filtre === "coffrets" || p.cat === filtre || (p.cat === "mixte" && (filtre === "homme" || filtre === "femme")) || (filtre === "promos" && p.promo));
+    // recherche : on garde ce qui correspond, les plus proches d'abord (le tri par prix reste prioritaire)
+    const notes = new Map();
+    if (q) {
+      montres = montres.filter(p => { const n = note(p); if (n === null) return false; notes.set(p, n); return true; });
+      montres.sort((a, b) => notes.get(a) - notes.get(b));
+    }
     // Pastilles des marques présentes dans ce filtre (les plus fournies d'abord) ; une marque absente ici n'apparaît pas
     const parMarque = {};
     montres.forEach(p => { if (p.marque) parMarque[p.marque] = (parMarque[p.marque] || 0) + 1; });
@@ -199,6 +312,7 @@ if (grid && window.PRODUITS) {
     }
     if (marque) montres = montres.filter(p => p.marque === marque);
     let coffrets = filtre === "coffrets" ? C : marque ? [] : filtre === "tous" ? C : filtre === "promos" ? C.filter(o => o.promo) : [];
+    if (q) coffrets = coffrets.filter(o => note(o) !== null);
     if (tri) { const s = (a, b) => tri === "asc" ? a.prix - b.prix : b.prix - a.prix; montres = [...montres].sort(s); coffrets = [...coffrets].sort(s); }
     const cartesCoffrets = coffrets.map((o, i) => carteCoffret(o, i)).join("");
     liste = montres; decalage = coffrets.length;
@@ -209,6 +323,12 @@ if (grid && window.PRODUITS) {
       const aide = `<div class="sm-aide" id="composer"><b>Composez votre propre coffret</b><span>Appuyez sur le bouton « + » sous les montres qui vous plaisent : dès 2 montres, -${REM} % sur l'ensemble.</span></div>`;
       grid.innerHTML = (cartesCoffrets || bientot("Deux poignets, une même élégance.", "Nos premiers coffrets arrivent bientôt. En attendant, composez le vôtre juste en dessous, avec les montres de votre choix."))
         + (cartesMontres ? aide + cartesMontres : "");
+    } else if (q && !cartesCoffrets && !cartesMontres) {
+      const wa = champ && champ.dataset.wa ? `https://wa.me/${champ.dataset.wa}?text=${encodeURIComponent("Bonjour Poignée de Fer 👋 Je cherche la montre : " + q)}` : "";
+      grid.innerHTML = `<div class="bientot r-vide"><span class="bt-trait" aria-hidden="true"></span><h3>Pas encore dans la collection</h3>
+        <p>Envoyez-nous le nom ou une photo de la montre : on vous dit si on peut l'avoir.</p>
+        ${wa ? `<a class="btn wa" href="${esc(wa)}" target="_blank" rel="noopener">${waIcon}Demander sur WhatsApp</a>` : ""}
+        <button type="button" class="r-tout" data-r-tout>Voir toute la collection</button></div>`;
     } else {
       const html = cartesCoffrets + cartesMontres;
       grid.innerHTML = html || (filtre === "promos"
@@ -217,7 +337,30 @@ if (grid && window.PRODUITS) {
     }
     grid.querySelectorAll(".card").forEach(c => io.observe(c));
     majPlus();
+    majInfo();
   }
+  // Surlignage des mots trouvés et ligne « 12 montres pour “doré” »
+  function marquer(cartes) {
+    if (!q) return;
+    cartes.forEach(c => {
+      const h = c.querySelector("h3"); if (h) h.innerHTML = surligner(h.textContent);
+      const r = c.querySelector(".ref"); if (r && qRef) r.innerHTML = `Réf. <mark>${esc(r.textContent.replace(/^Réf\.\s*/, ""))}</mark>`;
+    });
+  }
+  function majInfo() {
+    marquer(grid.querySelectorAll(".card"));
+    if (!info) return;
+    if (!q) { info.hidden = true; return; }
+    const n = liste.length + grid.querySelectorAll(".card.coffret").length;
+    const ou = [filtre !== "tous" ? {homme: "Homme", femme: "Femme", promos: "Promos", coffrets: "Coffrets"}[filtre] : "", marque].filter(Boolean).join(" · ");
+    info.hidden = false;
+    info.innerHTML = `<b>${n} ${n > 1 ? "résultats" : "résultat"}</b> pour « ${esc(q)} »${ou ? " · " + esc(ou) : ""} <button type="button" data-r-effacer>Effacer la recherche</button>`;
+  }
+  document.addEventListener("click", e => {
+    if (!champ || !e.target.closest("[data-r-effacer],[data-r-tout]")) return;
+    champ.value = ""; chercher("");
+    if (e.target.closest("[data-r-tout]")) { filtre = "tous"; marque = ""; setFilter("tous"); }
+  });
   function setFilter(f) {
     filtre = f; nbVisibles = PAQUET;
     document.querySelectorAll(".bar button").forEach(b => b.setAttribute("aria-pressed", b.dataset.f === f));

@@ -43,6 +43,11 @@ $c = client();
     <?php if (!$c): ?>
       <div class="welcome">Avec un compte, vos commandes sont préremplies avec votre nom et votre quartier. <a href="inscription.php">Créer mon compte</a></div>
     <?php endif; ?>
+    <div class="cherche" role="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m15.5 15.5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      <input type="search" id="q" placeholder="Rechercher une montre : nom, marque, couleur, réf…" aria-label="Rechercher une montre" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" maxlength="60" data-wa="<?= e(WHATSAPP) ?>">
+      <button type="button" id="q-x" aria-label="Effacer la recherche" hidden>✕</button>
+    </div>
     <div class="bar" role="group" aria-label="Filtrer la collection">
       <button data-f="tous" aria-pressed="true">Toutes</button>
       <button data-f="homme" aria-pressed="false">Homme</button>
@@ -52,6 +57,7 @@ $c = client();
       <select id="sort" aria-label="Trier par prix"><option value="">Trier</option><option value="asc">Prix croissant</option><option value="desc">Prix décroissant</option></select>
     </div>
     <div class="marques" id="marques" role="group" aria-label="Filtrer par marque" hidden></div>
+    <p class="r-info" id="r-info" aria-live="polite" hidden></p>
     <div class="grid" id="grid"></div>
   </div>
 </section>
