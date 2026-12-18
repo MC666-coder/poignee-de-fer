@@ -77,7 +77,7 @@ $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($prop
   </div>
 
 <?php else: // historique
-  $hist = db()->query('SELECT h.*, p.nom FROM veille_historique h LEFT JOIN produits p ON p.ref = h.produit_ref ORDER BY h.id DESC LIMIT 150')->fetchAll();
+  $hist = db()->query('SELECT h.*, p.nom FROM veille_historique h LEFT JOIN produits p ON p.ref = h.produit_ref' . VEILLE_BIN . ' ORDER BY h.id DESC LIMIT 150')->fetchAll();
   $passages = db()->query('SELECT * FROM veille_passages ORDER BY id DESC LIMIT 10')->fetchAll();
   $quoi = ['prix' => 'Prix changé chez le fournisseur', 'dispo' => 'Disponibilité changée chez le fournisseur', 'introuvable' => 'Page disparue chez le fournisseur',
            'prix_applique' => 'Prix appliqué', 'prix_garde' => 'Prix gardé', 'stock_applique' => 'Stock appliqué', 'stock_ignore' => 'Stock ignoré',

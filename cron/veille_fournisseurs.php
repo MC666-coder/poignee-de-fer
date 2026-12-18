@@ -42,7 +42,7 @@ if (!$verrou || !flock($verrou, LOCK_EX | LOCK_NB)) { $dire('Un passage est déj
 
 // Montres en ligne qui ont un lien. Les moins récemment vérifiées d'abord : si la nuit ne suffit pas, on reprend où on en était.
 $sql = 'SELECT p.ref, p.nom, p.modele, p.prix_achat, p.stock, f.nom AS fournisseur, v.*
-        FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref JOIN fournisseurs f ON f.id = p.fournisseur_id
+        FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref' . VEILLE_BIN . ' JOIN fournisseurs f ON f.id = p.fournisseur_id
         WHERE p.actif = 1 AND v.lien IS NOT NULL AND v.lien <> \'\'';
 $args = [];
 if (!empty($opt['fournisseur'])) { $sql .= ' AND f.nom = ?'; $args[] = $opt['fournisseur']; }

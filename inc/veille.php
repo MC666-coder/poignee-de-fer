@@ -6,6 +6,11 @@
 // ============================================================
 require_once __DIR__ . '/fournisseurs.php';
 
+// Comparaison des réf PF entre produits et les tables de la surveillance : chez LWS (MariaDB 11.8), les tables
+// n'ont pas le même classement des textes (collation) -> « Illegal mix of collations ». On impose une comparaison
+// binaire (les réf PF ne contiennent que des lettres, des chiffres et des tirets), valable quel que soit le classement.
+if (!defined('VEILLE_BIN')) define('VEILLE_BIN', DB_DRIVER === 'sqlite' ? '' : ' COLLATE utf8mb4_bin');
+
 // « https://www.watchclick.com/… » -> « watchclick.com »
 function domaine_de(string $url): string {
     $h = strtolower((string)parse_url($url, PHP_URL_HOST));
@@ -175,7 +180,7 @@ const VEILLE_ECART_MAX = 0.30;   // au-delà de 30 % d'écart de prix d'un coup 
 // Toutes les montres en ligne qui ont un lien, avec ce que le script a lu
 function veille_montres_lues(): array {
     return db()->query('SELECT p.ref, p.nom, p.img, p.modele, p.prix, p.prix_achat, p.stock, f.nom AS fournisseur, f.couleur, v.*
-        FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
+        FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref' . VEILLE_BIN . ' LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
         WHERE p.actif = 1 AND v.lien IS NOT NULL AND v.lien <> \'\' ORDER BY p.ref')->fetchAll();
 }
 
@@ -212,7 +217,7 @@ function veille_noter(string $ref, string $quoi, $avant, $apres, string $par): v
 
 // Exécute un bouton de la page. Renvoie le message à afficher (ou lève une exception avec le message d'erreur).
 function veille_decider(string $action, string $ref, string $par): string {
-    $st = db()->prepare('SELECT p.ref, p.nom, p.prix, p.prix_achat, p.stock, v.* FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref WHERE p.ref = ? AND p.actif = 1');
+    $st = db()->prepare('SELECT p.ref, p.nom, p.prix, p.prix_achat, p.stock, v.* FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref' . VEILLE_BIN . ' WHERE p.ref = ? AND p.actif = 1');
     $st->execute([$ref]);
     $m = $st->fetch();
     if (!$m) throw new RuntimeException('Montre introuvable.');
@@ -288,7 +293,7 @@ function veille_auto_ruptures(): bool { return reglage('veille_auto_ruptures') =
 function veille_ruptures_candidates(array $refs): array {
     if (!$refs) return [];
     $in = implode(',', array_fill(0, count($refs), '?'));
-    $st = db()->prepare("SELECT p.ref, p.stock FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref
+    $st = db()->prepare("SELECT p.ref, p.stock FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref" . VEILLE_BIN . "
         WHERE p.ref IN ($in) AND p.actif = 1 AND p.stock > 0 AND v.dispo_fourn = 0 AND v.verrou = 0
           AND (v.dispo_ignore IS NULL OR v.dispo_ignore <> 0)");
     $st->execute(array_values($refs));
@@ -313,7 +318,7 @@ function veille_appliquer_ruptures(array $refs, int $lues): ?string {
 // Ruptures appliquées automatiquement ces 7 derniers jours et pas encore annulées (onglet Stock)
 function veille_ruptures_recentes(): array {
     return db()->query("SELECT h.id AS hid, h.avant, h.cree_le AS applique_le, p.ref, p.nom, p.img, p.stock, p.prix, p.prix_achat, f.nom AS fournisseur, f.couleur, v.*
-        FROM veille_historique h JOIN produits p ON p.ref = h.produit_ref JOIN veille_montres v ON v.produit_ref = p.ref LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
+        FROM veille_historique h JOIN produits p ON p.ref = h.produit_ref" . VEILLE_BIN . " JOIN veille_montres v ON v.produit_ref = p.ref" . VEILLE_BIN . " LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
         WHERE h.quoi = 'rupture_auto' AND h.cree_le >= '" . date('Y-m-d H:i:s', time() - 7 * 86400) . "' AND p.actif = 1 AND p.stock = 0
           AND NOT EXISTS (SELECT 1 FROM veille_historique h2 WHERE h2.produit_ref = h.produit_ref AND h2.id > h.id AND h2.quoi IN ('rupture_annulee', 'stock_applique'))
         ORDER BY h.id DESC")->fetchAll();
@@ -322,7 +327,7 @@ function veille_ruptures_recentes(): array {
 // Montres en vente sans lien (celles qu'on doit encore remplir).
 // Une montre épuisée sans lien est normale (plus vendue chez le fournisseur) : si elle revient en stock, elle revient ici.
 function veille_liens_a_remplir(): array {
-    return db()->query("SELECT p.ref, p.nom FROM produits p LEFT JOIN veille_montres v ON v.produit_ref = p.ref
+    return db()->query("SELECT p.ref, p.nom FROM produits p LEFT JOIN veille_montres v ON v.produit_ref = p.ref" . VEILLE_BIN . "
         WHERE p.actif = 1 AND p.stock > 0 AND (v.lien IS NULL OR v.lien = '') ORDER BY p.ref")->fetchAll();
 }
 
