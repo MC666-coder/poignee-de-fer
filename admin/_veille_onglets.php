@@ -31,8 +31,24 @@ $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($prop
   endforeach; ?>
   </div>
 
-<?php elseif ($o === 'stock'): ?>
-  <p class="vl-aide">La disponibilité chez le fournisseur ne correspond pas à notre stock. Pendant l'essai, <b>rien n'est automatique</b> : <b>Appliquer</b> met la montre en Épuisée (ou la remet en vente avec 1 pièce). <b>Verrouiller</b> sert si tu as la montre en main ou une autre source : son stock ne sera plus proposé.</p>
+<?php elseif ($o === 'stock'): $auto = veille_auto_ruptures(); ?>
+  <form method="post" class="vl-inter<?= $auto ? ' on' : '' ?>"><?= csrf_field() ?><input type="hidden" name="valeur" value="<?= $auto ? '0' : '1' ?>">
+    <div><b>Ruptures automatiques : <?= $auto ? 'allumées' : 'éteintes' ?></b>
+      <span><?= $auto ? "La nuit, une montre en rupture chez le fournisseur passe en Épuisée. Si plus de 20 % des montres lues passent en rupture d'un coup, rien n'est appliqué (garde-fou). Les prix ne changent jamais sans toi." : "Pendant la semaine d'essai, les ruptures restent des propositions. Allume quand tu as confiance dans le script." ?></span></div>
+    <button class="sbtn <?= $auto ? 'ghost' : 'gold' ?>" type="submit" name="action" value="auto_ruptures"><?= $auto ? 'Éteindre' : 'Allumer' ?></button>
+  </form>
+  <?php if ($recentes): ?>
+  <h2 class="vl-h2">Appliquées automatiquement (7 derniers jours)</h2>
+  <div class="vl-list">
+  <?php foreach ($recentes as $m):
+      $centre = '<div class="vl-ligne"><span>Fournisseur</span><b class="ko">En rupture</b></div>'
+              . '<div class="vl-ligne"><span>Chez nous</span><s>' . (int)$m['avant'] . ' en stock</s><i>→</i><b>Épuisée</b></div><small class="vl-quand">Appliqué le ' . e($date_fr($m['applique_le'])) . ' par le script</small>';
+      echo $carte($m, $centre, $bouton($m['ref'], 'rupture_annuler', 'Annuler', 'ghost'));
+  endforeach; ?>
+  </div>
+  <h2 class="vl-h2">À valider</h2>
+  <?php endif; ?>
+  <p class="vl-aide">La disponibilité chez le fournisseur ne correspond pas à notre stock. <b>Appliquer</b> met la montre en Épuisée (ou la remet en vente avec 1 pièce). <b>Annuler</b> remet le stock et verrouille la montre. <b>Verrouiller</b> sert si tu as la montre en main ou une autre source : son stock ne sera plus touché.</p>
   <div class="vl-list">
   <?php if (!$props['stock']) echo $vide('Aucun stock à mettre à jour.');
   foreach ($props['stock'] as $m):
@@ -52,6 +68,10 @@ $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($prop
       $centre = '<div class="vl-ligne"><b class="ko">' . e(['introuvable' => 'Page introuvable', 'erreur' => 'Lecture impossible'][$m['etat']] ?? 'À vérifier') . '</b></div>'
               . '<div class="vl-raison">' . e($raison) . '</div>' . $lu($m);
       $btn = isset($m['raison']) ? $bouton($m['ref'], 'prix_appliquer', 'Appliquer quand même', 'gold') : '';
+      if ($m['etat'] === 'introuvable' && (int)$m['introuvable_nuits'] >= VEILLE_INTROUVABLE_NUITS) {
+          $centre .= '<div class="vl-raison">Introuvable ' . (int)$m['introuvable_nuits'] . ' fois de suite : la montre n\'est sans doute plus vendue. Tu peux la retirer du site (c\'est toi qui décides).</div>';
+          $btn = $bouton($m['ref'], 'retirer', 'Retirer du site', 'gold');
+      }
       echo $carte($m, $centre, $btn . $bouton($m['ref'], 'verif_ok', "C'est vérifié", 'ghost'));
   endforeach; ?>
   </div>
@@ -61,11 +81,12 @@ $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($prop
   $passages = db()->query('SELECT * FROM veille_passages ORDER BY id DESC LIMIT 10')->fetchAll();
   $quoi = ['prix' => 'Prix changé chez le fournisseur', 'dispo' => 'Disponibilité changée chez le fournisseur', 'introuvable' => 'Page disparue chez le fournisseur',
            'prix_applique' => 'Prix appliqué', 'prix_garde' => 'Prix gardé', 'stock_applique' => 'Stock appliqué', 'stock_ignore' => 'Stock ignoré',
-           'verrouiller' => 'Verrouillée', 'deverrouiller' => 'Déverrouillée', 'verifie' => 'Alerte vérifiée'];
+           'verrouiller' => 'Verrouillée', 'rupture_auto' => 'Rupture appliquée automatiquement', 'rupture_annulee' => 'Rupture annulée (verrouillée)', 'retiree' => 'Retirée du site', 'deverrouiller' => 'Déverrouillée', 'verifie' => 'Alerte vérifiée'];
   $val = function (string $q, $v) use ($eur): string {
       if ($v === null || $v === '') return '';
       if ($q === 'prix' || $q === 'prix_garde') return $eur($v);
       if ($q === 'dispo') return $v ? 'en stock' : 'en rupture';
+      if (in_array($q, ['rupture_auto', 'rupture_annulee'], true)) return (int)$v > 0 ? "$v en stock" : 'Épuisée';
       if ($q === 'stock_applique') return (int)$v > 0 ? "$v en stock" : 'Épuisée';
       if ($q === 'stock_ignore') return (int)$v > 0 ? "$v" : '0';
       return (string)$v;

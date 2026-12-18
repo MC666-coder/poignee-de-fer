@@ -159,8 +159,9 @@ function veille_enregistrer_lecture(string $ref, array $avant, array $r): int {
         db()->prepare('UPDATE veille_montres SET http = ? WHERE produit_ref = ?')->execute([$r['http'], $ref]);
         return 0;
     }
-    db()->prepare('UPDATE veille_montres SET verifie_le = ?, etat = ?, detail = ?, http = ?, prix_fourn = COALESCE(?, prix_fourn), dispo_fourn = COALESCE(?, dispo_fourn) WHERE produit_ref = ?')
-        ->execute([now(), $r['etat'], mb_substr($r['detail'], 0, 255), $r['http'], $r['prix'], $r['dispo'], $ref]);
+    db()->prepare('UPDATE veille_montres SET verifie_le = ?, etat = ?, detail = ?, http = ?, prix_fourn = COALESCE(?, prix_fourn), dispo_fourn = COALESCE(?, dispo_fourn),
+        introuvable_nuits = CASE WHEN ? = \'introuvable\' THEN introuvable_nuits + 1 WHEN ? = \'erreur\' THEN introuvable_nuits ELSE 0 END WHERE produit_ref = ?')
+        ->execute([now(), $r['etat'], mb_substr($r['detail'], 0, 255), $r['http'], $r['prix'], $r['dispo'], $r['etat'], $r['etat'], $ref]);
     return $chg;
 }
 
@@ -206,7 +207,7 @@ function veille_propositions(): array {
 
 function veille_noter(string $ref, string $quoi, $avant, $apres, string $par): void {
     db()->prepare('INSERT INTO veille_historique (produit_ref, quoi, avant, apres, cree_le, par) VALUES (?, ?, ?, ?, ?, ?)')
-        ->execute([$ref, $quoi, $avant === null ? null : (string)$avant, $apres === null ? null : (string)$apres, now(), $par]);
+        ->execute([$ref, $quoi, $avant === null ? null : (string)$avant, $apres === null ? null : (string)$apres, now(), $par === '' ? null : $par]);
 }
 
 // Exécute un bouton de la page. Renvoie le message à afficher (ou lève une exception avec le message d'erreur).
@@ -247,10 +248,73 @@ function veille_decider(string $action, string $ref, string $par): string {
             db()->prepare('UPDATE veille_montres SET verrou = ? WHERE produit_ref = ?')->execute([$v, $ref]);
             veille_noter($ref, $action, null, null, $par);
             return $v ? "$nom est verrouillée : le stock ne sera plus proposé pour elle." : "$nom est déverrouillée.";
+        case 'rupture_annuler':   // annule une rupture appliquée la nuit : stock remis, montre verrouillée
+            $h = db()->prepare("SELECT avant FROM veille_historique WHERE produit_ref = ? AND quoi = 'rupture_auto' ORDER BY id DESC LIMIT 1");
+            $h->execute([$ref]);
+            $avant = $h->fetchColumn();
+            if ($avant === false) throw new RuntimeException("Aucune rupture automatique à annuler pour $nom.");
+            $stock = max(1, (int)$avant);
+            db()->prepare('UPDATE produits SET stock = ? WHERE ref = ?')->execute([$stock, $ref]);
+            db()->prepare('UPDATE veille_montres SET verrou = 1 WHERE produit_ref = ?')->execute([$ref]);
+            veille_noter($ref, 'rupture_annulee', 0, $stock, $par);
+            journaliser($par, 'catalogue', 'modifiee', $ref, "a annulé la rupture automatique de $nom (stock remis à $stock, montre verrouillée)");
+            return "Rupture annulée : $nom est de nouveau en vente ($stock en stock) et verrouillée.";
+        case 'retirer':           // suggestion après plusieurs « page introuvable » : c'est l'équipe qui décide
+            db()->prepare('UPDATE produits SET actif = 0 WHERE ref = ?')->execute([$ref]);
+            veille_noter($ref, 'retiree', null, null, $par);
+            journaliser($par, 'catalogue', 'retiree', $ref, "a retiré « {$m['nom']} » du catalogue (introuvable chez le fournisseur)");
+            return "$nom est retirée du site. Tu peux la remettre en ligne depuis le Catalogue.";
         case 'verif_ok':      // « C'est vérifié » : on efface l'alerte jusqu'à la prochaine lecture
             db()->prepare("UPDATE veille_montres SET etat = 'vu', prix_ignore = prix_fourn WHERE produit_ref = ?")->execute([$ref]);
             veille_noter($ref, 'verifie', $m['etat'], null, $par);
             return "Alerte retirée pour $nom.";
     }
     throw new RuntimeException('Action inconnue.');
+}
+
+// ============================================================
+//  RÈGLES AUTOMATIQUES (étape 5)
+//  Ruptures : appliquées la nuit seulement si l'interrupteur est allumé (éteint pendant la semaine d'essai).
+//  Chaque rupture appliquée a un bouton « Annuler », qui remet le stock et verrouille la montre.
+//  Garde-fou : trop de ruptures d'un coup = probablement un problème chez le fournisseur → rien n'est appliqué.
+//  Prix : jamais automatiques.
+// ============================================================
+const VEILLE_RUPTURES_MAX = 0.20;   // part maximale de montres lues qui passent en rupture la même nuit
+const VEILLE_INTROUVABLE_NUITS = 3; // après 3 lectures « page introuvable » de suite, on suggère de retirer la montre
+
+function veille_auto_ruptures(): bool { return reglage('veille_auto_ruptures') === '1'; }
+
+// Montres lues pendant ce passage qui sont en rupture chez le fournisseur mais en vente chez nous
+function veille_ruptures_candidates(array $refs): array {
+    if (!$refs) return [];
+    $in = implode(',', array_fill(0, count($refs), '?'));
+    $st = db()->prepare("SELECT p.ref, p.stock FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref
+        WHERE p.ref IN ($in) AND p.actif = 1 AND p.stock > 0 AND v.dispo_fourn = 0 AND v.verrou = 0
+          AND (v.dispo_ignore IS NULL OR v.dispo_ignore <> 0)");
+    $st->execute(array_values($refs));
+    return $st->fetchAll();
+}
+
+// Applique les ruptures de la nuit (si autorisé). Renvoie une phrase pour le compte-rendu, ou null.
+function veille_appliquer_ruptures(array $refs, int $lues): ?string {
+    $cand = veille_ruptures_candidates($refs);
+    if (!$cand) return null;
+    $n = count($cand);
+    if (!veille_auto_ruptures()) return "$n rupture" . ($n > 1 ? 's' : '') . ' à valider (application automatique éteinte)';
+    if ($n > max(2, VEILLE_RUPTURES_MAX * $lues)) return "Garde-fou : $n ruptures sur $lues montres lues, rien n'a été appliqué (à vérifier)";
+    $maj = db()->prepare('UPDATE produits SET stock = 0 WHERE ref = ? AND stock > 0');
+    foreach ($cand as $c) {
+        $maj->execute([$c['ref']]);
+        veille_noter($c['ref'], 'rupture_auto', $c['stock'], 0, '');
+    }
+    return "$n rupture" . ($n > 1 ? 's' : '') . ' appliquée' . ($n > 1 ? 's' : '');
+}
+
+// Ruptures appliquées automatiquement ces 7 derniers jours et pas encore annulées (onglet Stock)
+function veille_ruptures_recentes(): array {
+    return db()->query("SELECT h.id AS hid, h.avant, h.cree_le AS applique_le, p.ref, p.nom, p.img, p.stock, p.prix, p.prix_achat, f.nom AS fournisseur, f.couleur, v.*
+        FROM veille_historique h JOIN produits p ON p.ref = h.produit_ref JOIN veille_montres v ON v.produit_ref = p.ref LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
+        WHERE h.quoi = 'rupture_auto' AND h.cree_le >= '" . date('Y-m-d H:i:s', time() - 7 * 86400) . "' AND p.actif = 1 AND p.stock = 0
+          AND NOT EXISTS (SELECT 1 FROM veille_historique h2 WHERE h2.produit_ref = h.produit_ref AND h2.id > h.id AND h2.quoi IN ('rupture_annulee', 'stock_applique'))
+        ORDER BY h.id DESC")->fetchAll();
 }

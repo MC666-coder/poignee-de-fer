@@ -548,3 +548,8 @@ details.panel>summary{cursor:pointer}
 .vl-par{color:var(--soft);font-size:12px;text-align:right}
 .vl-h2{font-size:15px;margin:6px 0 10px}
 @media (max-width:760px){.vl-prop{grid-template-columns:48px minmax(0,1fr)}.vl-chg,.vl-prop .vl-acts{grid-column:1/-1}.vl-h{grid-template-columns:1fr}.vl-par{text-align:left}}
+.vl-inter{display:flex;gap:16px;align-items:center;justify-content:space-between;background:var(--vl-card);border:1px solid var(--vl-line);border-radius:16px;padding:12px 16px;margin-bottom:14px}
+.vl-inter.on{border-color:rgba(95,211,160,.45)}
+.vl-inter div{display:grid;gap:3px;font-size:13px}
+.vl-inter span{color:var(--soft);font-size:12px;max-width:760px}
+.vl-inter.on b{color:var(--vl-ok)}

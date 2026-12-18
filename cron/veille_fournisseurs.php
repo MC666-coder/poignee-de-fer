@@ -3,7 +3,8 @@
 //  SCRIPT DE NUIT : vérification des montres chez leurs fournisseurs (sans IA)
 //  Lancé par la tâche Cron de LWS :  php /htdocs/cron/veille_fournisseurs.php
 //  Il lit le prix et la disponibilité de chaque montre qui a un lien, et note ce qu'il voit.
-//  Il NE MODIFIE PAS le catalogue : les propositions arriveront dans Admin → Fournisseurs.
+//  Il ne modifie le catalogue que pour les ruptures, et seulement si l'interrupteur est allumé dans
+//  Admin → Fournisseurs → Stock (avec garde-fou et bouton Annuler). Les prix ne changent jamais sans un clic.
 //
 //  Options (pour les essais) :
 //    --limite=5           nombre maximum de montres lues (par fournisseur)
@@ -39,7 +40,7 @@ foreach ($st as $m) $parFourn[$m['fournisseur']][] = $m;
 
 db()->prepare('INSERT INTO veille_passages (debut) VALUES (?)')->execute([now()]);
 $passage = (int)db()->lastInsertId();
-$lues = 0; $chg = 0; $err = 0; $notes = [];
+$lues = 0; $chg = 0; $err = 0; $notes = []; $lus = [];
 
 // Les fournisseurs sont lus l'un après l'autre (un seul site à la fois)
 foreach ($parFourn as $fourn => $montres) {
@@ -57,10 +58,13 @@ foreach ($parFourn as $fourn => $montres) {
             break;
         }
         if ($r['etat'] === 'erreur') $err++;
-        $lues++;
+        $lues++; $lus[] = $m['ref'];
         $dire(sprintf('  %-9s %-11s %s', $m['ref'], $r['etat'], $r['detail']));
     }
 }
+
+// Règles : ruptures appliquées seulement si l'interrupteur est allumé, et jamais au-delà du garde-fou. Prix : jamais.
+if ($r = veille_appliquer_ruptures($lus, $lues)) { $notes[] = $r; $dire($r . '.'); }
 
 db()->prepare('UPDATE veille_passages SET fin = ?, lues = ?, changements = ?, erreurs = ?, note = ? WHERE id = ?')
     ->execute([now(), $lues, $chg, $err, mb_substr(implode(' · ', $notes), 0, 255) ?: null, $passage]);

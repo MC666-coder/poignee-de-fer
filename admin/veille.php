@@ -14,8 +14,18 @@ $fournisseurDe = fn(array $m) => $m['fournisseur_id'] !== null ? ($fourn[(int)$m
 
 $err = [];
 $action = (string)($_POST['action'] ?? '');
-const VEILLE_DECISIONS = ['prix_appliquer', 'prix_garder', 'stock_appliquer', 'stock_ignorer', 'verrouiller', 'deverrouiller', 'verif_ok'];
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, VEILLE_DECISIONS, true)) {
+const VEILLE_DECISIONS = ['prix_appliquer', 'prix_garder', 'stock_appliquer', 'stock_ignorer', 'verrouiller', 'deverrouiller', 'verif_ok', 'rupture_annuler', 'retirer'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'auto_ruptures') {
+    // Interrupteur : ruptures appliquées automatiquement la nuit (avec garde-fou et bouton Annuler)
+    if (!csrf_ok()) $err[] = 'La page a expiré. Réessayez.';
+    else {
+        $on = ($_POST['valeur'] ?? '') === '1';
+        reglage('veille_auto_ruptures', $on ? '1' : '0');
+        journaliser($moi['identifiant'], 'catalogue', 'modifiee', null, $on ? 'a allumé les ruptures automatiques (fournisseurs)' : 'a éteint les ruptures automatiques (fournisseurs)');
+        $_SESSION['flash_veille'] = ['ok', $on ? 'Ruptures automatiques allumées : dès la prochaine nuit, une montre en rupture chez le fournisseur passe en Épuisée (bouton Annuler ici).' : 'Ruptures automatiques éteintes : les ruptures restent des propositions à valider.'];
+        rediriger('veille.php?o=stock');
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, VEILLE_DECISIONS, true)) {
     // Décision sur une proposition : rien ne change dans le catalogue sans ce clic
     $retour = in_array((string)($_POST['o'] ?? ''), ['prix', 'stock', 'verifier'], true) ? $_POST['o'] : 'prix';
     if (!csrf_ok()) $err[] = 'La page a expiré. Réessayez.';
@@ -75,7 +85,8 @@ $avec = count(array_filter($montres, fn($m) => !empty($lignes[$m['ref']]['lien']
 $manquants = count($montres) - $avec;
 $vue = ($_GET['vue'] ?? '') === 'tous' || !$manquants ? 'tous' : 'manquants';
 $props = veille_propositions();
-$nb = ['prix' => count($props['prix']), 'stock' => count($props['stock']), 'verifier' => count($props['verifier'])];
+$recentes = veille_ruptures_recentes();
+$nb = ['prix' => count($props['prix']), 'stock' => count($props['stock']) + count($recentes), 'verifier' => count($props['verifier'])];
 $onglets = ['liens' => 'Liens', 'prix' => 'Prix', 'stock' => 'Stock', 'verifier' => 'À vérifier', 'historique' => 'Historique'];
 $o = (string)($_GET['o'] ?? '');
 if (!isset($onglets[$o])) { $o = 'liens'; foreach (['prix', 'stock', 'verifier'] as $k) if ($nb[$k]) { $o = $k; break; } }
