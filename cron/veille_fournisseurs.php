@@ -11,6 +11,8 @@
 //    --fournisseur=OCARAT un seul fournisseur
 //    --ref=PF-26          une seule montre
 //    --sans-pause         pas d'attente entre deux pages (jamais pour WatchClick)
+//    --sans-notif         n'envoie aucune notification (les affiche seulement)
+//    --essai-notif        envoie seulement 2 notifications d'essai aux téléphones (aucune lecture), puis s'arrête
 // ============================================================
 if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }       // jamais lancé depuis un navigateur
 $_SERVER['REQUEST_METHOD'] = 'GET'; $_SERVER['SCRIPT_NAME'] = '/cron/veille_fournisseurs.php';
@@ -18,7 +20,19 @@ require __DIR__ . '/../inc/auth.php';
 require_once __DIR__ . '/../inc/veille.php';
 set_time_limit(0);
 
-$opt = getopt('', ['limite:', 'fournisseur:', 'ref:', 'sans-pause']);
+$opt = getopt('', ['limite:', 'fournisseur:', 'ref:', 'sans-pause', 'sans-notif', 'essai-notif']);
+$GLOBALS['veille_sans_notif'] = isset($opt['sans-notif']);
+
+// Essai des notifications sur les téléphones (après la mise en ligne)
+if (isset($opt['essai-notif'])) {
+    $n = (int)db()->query('SELECT COUNT(*) FROM abonnements_push')->fetchColumn();
+    print("Appareils inscrits : $n" . (vapid_cles() ? '' : ' (clés de notification absentes : rien ne partira)') . "\n");
+    veille_notifier('Fournisseurs : 1 nouveauté à valider (essai)', '1 prix à valider · 1 stock à mettre à jour', 'veille.php?o=prix', 'pf-fournisseurs');
+    sleep(3);
+    veille_notifier('Fournisseurs : 2 montres sans lien (essai)', "À compléter pour qu'elles soient surveillées : PF-00, PF-00", 'veille.php?o=liens', 'pf-fournisseurs-liens');
+    print("Envoyées. Touche chaque notification : la page Fournisseurs doit s'ouvrir sur l'onglet Prix, puis Liens.\n");
+    exit(0);
+}
 $limite = isset($opt['limite']) ? max(1, (int)$opt['limite']) : null;
 $dire = fn(string $t) => print(date('H:i:s') . "  $t\n");
 
@@ -38,6 +52,7 @@ $st->execute($args);
 $parFourn = [];
 foreach ($st as $m) $parFourn[$m['fournisseur']][] = $m;
 
+$clesAvant = veille_cles_propositions(veille_propositions());   // pour ne notifier que ce qui est nouveau
 db()->prepare('INSERT INTO veille_passages (debut) VALUES (?)')->execute([now()]);
 $passage = (int)db()->lastInsertId();
 $lues = 0; $chg = 0; $err = 0; $notes = []; $lus = [];
@@ -64,7 +79,12 @@ foreach ($parFourn as $fourn => $montres) {
 }
 
 // Règles : ruptures appliquées seulement si l'interrupteur est allumé, et jamais au-delà du garde-fou. Prix : jamais.
-if ($r = veille_appliquer_ruptures($lus, $lues)) { $notes[] = $r; $dire($r . '.'); }
+$regles = veille_appliquer_ruptures($lus, $lues);
+if ($regles) { $notes[] = $regles; $dire($regles . '.'); }
+
+// Notifications : nouveautés à valider, et rappel des liens manquants tous les 2 jours
+veille_notifier_passage($clesAvant, $regles);
+if ($r = veille_rappel_liens()) $dire(ucfirst($r) . '.');
 
 db()->prepare('UPDATE veille_passages SET fin = ?, lues = ?, changements = ?, erreurs = ?, note = ? WHERE id = ?')
     ->execute([now(), $lues, $chg, $err, mb_substr(implode(' · ', $notes), 0, 255) ?: null, $passage]);

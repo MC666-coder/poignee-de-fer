@@ -6,7 +6,7 @@ require __DIR__ . '/_base.php';
 require_once __DIR__ . '/../inc/veille.php';
 $moi = exiger_admin();
 
-$montres = db()->query('SELECT p.ref, p.nom, p.img, p.cat, p.fournisseur_id FROM produits p WHERE p.actif = 1 ORDER BY p.fournisseur_id, p.ref')->fetchAll();
+$montres = db()->query('SELECT p.ref, p.nom, p.img, p.cat, p.stock, p.fournisseur_id FROM produits p WHERE p.actif = 1 ORDER BY p.fournisseur_id, p.ref')->fetchAll();
 $parRef = array_column($montres, null, 'ref');
 $fourn = [];
 foreach (fournisseurs() as $f) $fourn[$f['id']] = $f;
@@ -82,7 +82,10 @@ $err = array_merge($err, $_SESSION['flash_veille_err'] ?? []);
 unset($_SESSION['flash_veille'], $_SESSION['flash_veille_err']);
 $lignes = veille_lignes();
 $avec = count(array_filter($montres, fn($m) => !empty($lignes[$m['ref']]['lien'])));
-$manquants = count($montres) - $avec;
+// Liens manquants = montres en vente sans lien. Une épuisée sans lien est normale (plus vendue chez le fournisseur) :
+// elle n'est ni comptée ni rappelée, et revient ici si elle repasse en stock.
+$sansLienEpuisee = fn(array $m) => empty($lignes[$m['ref']]['lien']) && (int)$m['stock'] <= 0;
+$manquants = count($montres) - $avec - count(array_filter($montres, $sansLienEpuisee));
 $vue = ($_GET['vue'] ?? '') === 'tous' || !$manquants ? 'tous' : 'manquants';
 $props = veille_propositions();
 $recentes = veille_ruptures_recentes();
@@ -140,23 +143,25 @@ admin_haut('Fournisseurs à vérifier', 'veille');
 <?php if ($o === 'liens'): ?>
   <input type="search" id="vl-cherche" class="p-cherche" placeholder="Rechercher : nom, réf PF, fournisseur…" aria-label="Rechercher une montre" autocomplete="off">
 
-  <?php if ($vue === 'manquants' && !$manquants): ?><p class="lead">Toutes les montres ont leur lien.</p><?php endif; ?>
+  <?php if ($vue === 'manquants' && !$manquants): ?><p class="lead">Toutes les montres en vente ont leur lien.</p><?php endif; ?>
   <div class="vl-list" id="vl-list">
     <?php foreach ($montres as $m):
       $l = $lignes[$m['ref']]['lien'] ?? null;
-      if ($vue === 'manquants' && $l) continue;
+      $epuisee = $sansLienEpuisee($m);
+      if ($vue === 'manquants' && ($l || $epuisee)) continue;
       $f = $fournisseurDe($m); ?>
-      <form class="vl-row<?= $l ? '' : ' manque' ?>" method="post" id="m-<?= e($m['ref']) ?>" data-cherche="<?= e($m['nom'] . ' ' . $m['ref'] . ' ' . ($f['nom'] ?? '')) ?>">
+      <form class="vl-row<?= $l ? '' : ($epuisee ? ' epuisee' : ' manque') ?>" method="post" id="m-<?= e($m['ref']) ?>" data-cherche="<?= e($m['nom'] . ' ' . $m['ref'] . ' ' . ($f['nom'] ?? '')) ?>">
         <?= csrf_field() ?><input type="hidden" name="ref" value="<?= e($m['ref']) ?>"><input type="hidden" name="vue" value="<?= $vue ?>">
         <label class="vl-sel" title="Sélectionner"><input type="checkbox" class="vl-coche" aria-label="Sélectionner <?= e($m['ref']) ?>"></label>
         <?php if ($m['img']): ?><img class="vl-ph" src="../<?= e($m['img']) ?>" alt="" loading="lazy"><?php else: ?><span class="vl-ph"></span><?php endif; ?>
         <div class="vl-nm"><b><?= e(nom_court($m['nom'])) ?></b>
-          <div class="vl-meta"><span class="code-pf"><?= e($m['ref']) ?></span><?php if ($f): ?><span class="vl-sup"><i class="vl-pt" style="background:<?= e($f['couleur']) ?>"></i><?= e($f['nom']) ?></span><?php else: ?><span class="vl-sup">Sans fournisseur</span><?php endif; ?></div></div>
+          <div class="vl-meta"><span class="code-pf"><?= e($m['ref']) ?></span><?php if ($f): ?><span class="vl-sup"><i class="vl-pt" style="background:<?= e($f['couleur']) ?>"></i><?= e($f['nom']) ?></span><?php else: ?><span class="vl-sup">Sans fournisseur</span><?php endif; ?><?php if ($epuisee): ?><span class="vl-cote">épuisée</span><?php endif; ?></div></div>
         <input class="vl-lien" name="lien" data-ref="<?= e($m['ref']) ?>" data-avant="<?= e($l ?? '') ?>" type="url" inputmode="url" value="<?= e($l ?? '') ?>" placeholder="Coller le lien de la montre chez <?= e($f['nom'] ?? 'le fournisseur') ?>…" aria-label="Lien chez le fournisseur" autocomplete="off" spellcheck="false">
         <div class="vl-acts">
           <button class="sbtn gold" type="submit" name="action" value="lien">Enregistrer</button>
           <?php if ($l): ?><a class="sbtn" href="<?= e($l) ?>" target="_blank" rel="noopener noreferrer">Ouvrir ↗</a>
-          <button class="sbtn ghost" type="submit" name="action" value="effacer" data-confirm="Effacer ce lien ?">Effacer</button><?php endif; ?>
+          <button class="sbtn ghost" type="submit" name="action" value="effacer" data-confirm="Effacer ce lien ?">Effacer</button>
+<?php endif; ?>
         </div>
       </form>
     <?php endforeach; ?>

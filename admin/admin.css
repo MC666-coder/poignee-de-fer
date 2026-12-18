@@ -553,3 +553,12 @@ details.panel>summary{cursor:pointer}
 .vl-inter div{display:grid;gap:3px;font-size:13px}
 .vl-inter span{color:var(--soft);font-size:12px;max-width:760px}
 .vl-inter.on b{color:var(--vl-ok)}
+.vl-row.epuisee{opacity:.62}
+.vl-row.epuisee:hover,.vl-row.epuisee:focus-within{opacity:1}
+.vl-cote{font-size:11px;border:1px solid var(--vl-line);border-radius:6px;padding:1px 6px;color:var(--soft)}
+.modele-lien{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:12px;align-items:start}
+.modele-lien .modele-l{margin-top:12px}
+.lien-l input{font-family:ui-monospace,Consolas,monospace;text-transform:none;font-size:13px}
+.lien-msg{display:block;font-size:12px;font-weight:400;min-height:16px;margin-top:4px;color:var(--soft)}
+.lien-msg.ok{color:#5fd3a0}.lien-msg.ko{color:#ff9d90}
+@media (max-width:760px){.modele-lien{grid-template-columns:1fr}}

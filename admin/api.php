@@ -110,15 +110,15 @@ switch ($action) {
         if (!preg_match('#^https://[^\s]{10,}$#', $ep) || strlen($ep) > 1000 || !$permis) repondre(['err' => 'Abonnement invalide.'], 400);
         $h = hash('sha256', $ep);
         db()->prepare('DELETE FROM abonnements_push WHERE endpoint_hash = ?')->execute([$h]);
-        db()->prepare('INSERT INTO abonnements_push (admin_id, endpoint, endpoint_hash, p256dh, auth, appareil, pref_commandes, pref_catalogue, calme, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        db()->prepare('INSERT INTO abonnements_push (admin_id, endpoint, endpoint_hash, p256dh, auth, appareil, pref_commandes, pref_catalogue, pref_fournisseurs, calme, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([$moi['id'], $ep, $h, substr((string)($_POST['p256dh'] ?? ''), 0, 200), substr((string)($_POST['auth'] ?? ''), 0, 100),
-                appareil_lisible((string)($_SERVER['HTTP_USER_AGENT'] ?? '')), (int)!empty($_POST['commandes']), (int)!empty($_POST['catalogue']), (int)!empty($_POST['calme']), now()]);
+                appareil_lisible((string)($_SERVER['HTTP_USER_AGENT'] ?? '')), (int)!empty($_POST['commandes']), (int)!empty($_POST['catalogue']), (int)!empty($_POST['fournisseurs']), (int)!empty($_POST['calme']), now()]);
         repondre(['ok' => true]);
 
     case 'push_prefs':
         if (!$post) break;
-        db()->prepare('UPDATE abonnements_push SET pref_commandes = ?, pref_catalogue = ?, calme = ? WHERE endpoint_hash = ? AND admin_id = ?')
-            ->execute([(int)!empty($_POST['commandes']), (int)!empty($_POST['catalogue']), (int)!empty($_POST['calme']), hash('sha256', (string)($_POST['endpoint'] ?? '')), $moi['id']]);
+        db()->prepare('UPDATE abonnements_push SET pref_commandes = ?, pref_catalogue = ?, pref_fournisseurs = ?, calme = ? WHERE endpoint_hash = ? AND admin_id = ?')
+            ->execute([(int)!empty($_POST['commandes']), (int)!empty($_POST['catalogue']), (int)!empty($_POST['fournisseurs']), (int)!empty($_POST['calme']), hash('sha256', (string)($_POST['endpoint'] ?? '')), $moi['id']]);
         repondre(['ok' => true]);
 
     case 'push_desabonner':
@@ -137,7 +137,7 @@ switch ($action) {
         repondre($code >= 200 && $code < 300 ? ['ok' => true] : ['err' => "L'envoi a échoué (code $code). Vérifie que le site est en ligne en HTTPS."]);
 
     case 'push_liste':
-        $st = db()->prepare('SELECT id, appareil, cree_le, endpoint_hash, pref_commandes, pref_catalogue, calme FROM abonnements_push WHERE admin_id = ? ORDER BY id DESC');
+        $st = db()->prepare('SELECT id, appareil, cree_le, endpoint_hash, pref_commandes, pref_catalogue, pref_fournisseurs, calme FROM abonnements_push WHERE admin_id = ? ORDER BY id DESC');
         $st->execute([$moi['id']]);
         repondre(['appareils' => $st->fetchAll()]);
 

@@ -1,5 +1,6 @@
 <?php
 require __DIR__ . '/_base.php';
+require_once __DIR__ . '/../inc/veille.php';
 exiger_admin();
 $ajax = ($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'fetch';
 
@@ -105,6 +106,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!enregistrer_photo($f['tmp_name'], __DIR__ . '/../' . $nouvelle, $info[2])) { $err[] = "La photo n'a pas pu être enregistrée."; $nouvelle = null; }
         }
     }
+    // Lien de la montre chez son fournisseur (facultatif, admin seulement) : le même que dans Fournisseurs → Liens
+    $lien_envoye = array_key_exists('lien_fourn', $_POST);
+    $lien = null;
+    if ($lien_envoye) {
+        $fo = $fourn_id ? fournisseur($fourn_id) : null;
+        [$lien, $e] = lien_fournisseur_valide((string)$_POST['lien_fourn'], $fo);
+        if ($e) $err[] = 'Lien chez le fournisseur : ' . $e;
+    }
     if ($err) { if ($nouvelle) supprimer_photo($nouvelle); $repondre(['err' => $err]); }
 
     if ($nouvelle) { if ($p) supprimer_photo($p['img']); $img = $nouvelle; }
@@ -130,12 +139,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ((int)$p['stock'] !== $stock) $diff[] = "stock {$p['stock']} → $stock";
         if ((int)$p['fournisseur_id'] !== (int)$fourn_id) $diff[] = 'fournisseur → ' . (fournisseur($fourn_id)['nom'] ?? '?');
         if ((float)$p['prix_achat'] !== (float)$achat) $diff[] = "prix d'achat → " . ($achat === null ? 'vide' : number_format($achat, 2, ',', ' ') . ' €');
+        if ($lien_envoye) {
+            $l = db()->prepare('SELECT lien FROM veille_montres WHERE produit_ref = ?');
+            $l->execute([$ref]);
+            $ancien = $l->fetchColumn() ?: null;
+            if ($ancien !== $lien) { enregistrer_lien($ref, $lien); $diff[] = $lien ? 'lien fournisseur ' . ($ancien ? 'modifié' : 'ajouté') : 'lien fournisseur effacé'; }
+        }
         if ($diff) journaliser($moi, 'catalogue', 'modifiee', $ref, "a modifié « $nom » : " . implode(', ', $diff));
     } else {
         $ref = nouvelle_ref();
         db()->prepare('INSERT INTO produits (ref, nom, cat, prix, description, img, badge, stock, fournisseur_id, prix_achat, modele, marque_id, cree_le) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
             ->execute([$ref, $nom, $cat, $prix, $desc ?: null, $img, $badge ?: null, $stock, $fourn_id, $achat, $modele ?: null, $marque_id, now()]);
         $msg = "« $nom » est ajoutée à la collection, en première position.";
+        if ($lien) enregistrer_lien($ref, $lien);
         journaliser($moi, 'catalogue', 'ajoutee', $ref, "a ajouté « $nom » au catalogue (" . CATEGORIES[$cat] . ' · ' . fcfa($prix) . ')');
     }
     $repondre(['ok' => $msg, 'ref' => $ref, 'catalogue' => catalogue_admin()]);
@@ -178,8 +194,13 @@ admin_haut('Catalogue', 'catalogue');
           <div class="fourn-sw" id="fourn-sw"></div>
           <input type="hidden" name="fournisseur_couleur" value="">
         </div>
-        <label class="modele-l">Code modèle du fabricant <span class="opt">(pour commander · jamais affiché sur le site)</span>
-          <input name="modele" maxlength="40" placeholder="MTP-1302PD-7A1VEF" autocapitalize="characters" spellcheck="false"></label>
+        <div class="modele-lien">
+          <label class="modele-l">Code modèle du fabricant <span class="opt">(pour commander · jamais affiché sur le site)</span>
+            <input name="modele" maxlength="40" placeholder="MTP-1302PD-7A1VEF" autocapitalize="characters" spellcheck="false"></label>
+          <label class="modele-l lien-l">Lien de la montre chez le fournisseur <span class="opt">(facultatif · jamais affiché sur le site)</span>
+            <input name="lien_fourn" id="i-lien" type="url" inputmode="url" maxlength="500" placeholder="Coller le lien de la montre chez le fournisseur…" autocomplete="off" spellcheck="false">
+            <span class="lien-msg" id="lien-msg" aria-live="polite"></span></label>
+        </div>
       </fieldset>
       <label>Stock <span class="opt">(nombre de pièces disponibles ; 0 = épuisée)</span> <input name="stock" type="number" min="0" max="9999" inputmode="numeric" value="1" style="max-width:160px"></label>
       <div>

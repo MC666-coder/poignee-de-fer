@@ -1,5 +1,5 @@
 // Poignée de Fer — service worker de l'espace admin : application installable + notifications
-const VERSION = "pf-admin-1";
+const VERSION = "pf-admin-2";
 const HORS_LIGNE = "hors-ligne.html";
 
 self.addEventListener("install", e => {
@@ -39,7 +39,10 @@ self.addEventListener("notificationclick", e => {
     const ici = fen.find(c => c.url.startsWith(self.registration.scope));
     if (ici) {
       await ici.focus();
-      const memePage = new URL(ici.url).pathname === new URL(cible).pathname;
+      // même page ET notification qui montre un élément (commande, montre, fil) : la page l'allume sans se recharger.
+      // Sinon (ex. Fournisseurs → onglet Stock) on va à l'adresse exacte de la notification.
+      const u = new URL(cible);
+      const memePage = new URL(ici.url).pathname === u.pathname && (u.searchParams.has("voir") || u.searchParams.has("fil"));
       if (memePage) ici.postMessage({type: "voir", url: cible});
       else if (ici.navigate) await ici.navigate(cible);
       else ici.postMessage({type: "aller", url: cible});

@@ -326,6 +326,8 @@ function db(): PDO {
     )$tail");
     // nombre de lectures de suite où la page de la montre était introuvable chez le fournisseur
     if (!colonne_existe($pdo, 'veille_montres', 'introuvable_nuits')) $pdo->exec('ALTER TABLE veille_montres ADD COLUMN introuvable_nuits INT NOT NULL DEFAULT 0');
+    // Notifications « Fournisseurs » (prix, stock, liens manquants) : choix par appareil, activé par défaut
+    if (!colonne_existe($pdo, 'abonnements_push', 'pref_fournisseurs')) $pdo->exec('ALTER TABLE abonnements_push ADD COLUMN pref_fournisseurs TINYINT NOT NULL DEFAULT 1');
     if (!colonne_existe($pdo, 'veille_historique', 'par')) $pdo->exec('ALTER TABLE veille_historique ADD COLUMN par VARCHAR(60) NULL');   // vide = le script
     // Un passage du script : quand, combien de montres lues, problèmes rencontrés
     $pdo->exec("CREATE TABLE IF NOT EXISTS veille_passages (

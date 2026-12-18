@@ -83,6 +83,9 @@ function produit(string $ref): ?array {
 // Liste complète pour l'admin (montres en ligne et retirées) + empreinte pour la mise à jour en direct
 function catalogue_admin(): array {
     $rows = db()->query('SELECT * FROM produits ORDER BY actif DESC, cree_le DESC, id DESC')->fetchAll();
+    // Liens chez les fournisseurs (admin seulement, jamais dans catalogue_public)
+    $liens = [];
+    foreach (db()->query("SELECT produit_ref, lien FROM veille_montres WHERE lien IS NOT NULL AND lien <> ''") as $l) $liens[$l['produit_ref']] = $l['lien'];
     $list = [];
     foreach ($rows as $r) {
         $p = produit_vers_page($r);
@@ -93,6 +96,7 @@ function catalogue_admin(): array {
         $p['fournisseur_id'] = $r['fournisseur_id'] !== null ? (int)$r['fournisseur_id'] : null;
         $p['prix_achat'] = $r['prix_achat'] !== null ? (float)$r['prix_achat'] : null;
         $p['modele'] = $r['modele'] ?? null;
+        $p['lien_fourn'] = $liens[$r['ref']] ?? null;
         $p['marque_id'] = $r['marque_id'] !== null ? (int)$r['marque_id'] : null;
         $list[] = $p;
     }

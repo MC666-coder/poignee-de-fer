@@ -2,7 +2,7 @@
 // ============================================================
 //  SURVEILLANCE DES FOURNISSEURS (admin seulement)
 //  Chaque montre a son lien chez son fournisseur, rangé dans la table veille_montres.
-//  Ces liens ne sont jamais envoyés au site public ni au Catalogue de l'admin.
+//  Ces liens ne sont jamais envoyés au site public (seulement à l'admin : page Fournisseurs et formulaire du Catalogue).
 // ============================================================
 require_once __DIR__ . '/fournisseurs.php';
 
@@ -317,4 +317,66 @@ function veille_ruptures_recentes(): array {
         WHERE h.quoi = 'rupture_auto' AND h.cree_le >= '" . date('Y-m-d H:i:s', time() - 7 * 86400) . "' AND p.actif = 1 AND p.stock = 0
           AND NOT EXISTS (SELECT 1 FROM veille_historique h2 WHERE h2.produit_ref = h.produit_ref AND h2.id > h.id AND h2.quoi IN ('rupture_annulee', 'stock_applique'))
         ORDER BY h.id DESC")->fetchAll();
+}
+
+// Montres en vente sans lien (celles qu'on doit encore remplir).
+// Une montre épuisée sans lien est normale (plus vendue chez le fournisseur) : si elle revient en stock, elle revient ici.
+function veille_liens_a_remplir(): array {
+    return db()->query("SELECT p.ref, p.nom FROM produits p LEFT JOIN veille_montres v ON v.produit_ref = p.ref
+        WHERE p.actif = 1 AND p.stock > 0 AND (v.lien IS NULL OR v.lien = '') ORDER BY p.ref")->fetchAll();
+}
+
+// ============================================================
+//  NOTIFICATIONS (téléphones des deux admins, choix « Fournisseurs » de chaque appareil, heures calmes respectées)
+// ============================================================
+$GLOBALS['veille_sans_notif'] = false;   // essais : on affiche la notification au lieu de l'envoyer
+
+function veille_notifier(string $titre, string $corps, string $url, string $tag): void {
+    if (!empty($GLOBALS['veille_sans_notif'])) { echo "    [notification non envoyée] $titre — $corps ($url)\n"; return; }
+    if (!vapid_cles()) return;
+    $abonnes = db()->query('SELECT * FROM abonnements_push')->fetchAll();
+    try { notifier($abonnes, 'fournisseurs', ['title' => $titre, 'body' => $corps, 'tag' => $tag, 'renotify' => true, 'url' => $url]); }
+    catch (Throwable $e) { error_log('Push fournisseurs : ' . $e->getMessage()); }
+}
+
+// Clés des propositions en attente (pour savoir ce qui est nouveau après un passage)
+function veille_cles_propositions(array $p): array {
+    $k = [];
+    foreach (['prix', 'stock', 'verifier'] as $o) foreach ($p[$o] as $m) $k[] = "$o:{$m['ref']}";
+    return $k;
+}
+
+// Après le passage de nuit : prévenir s'il y a du nouveau à valider
+function veille_notifier_passage(array $clesAvant, ?string $regles): void {
+    $p = veille_propositions();
+    $nouvelles = array_diff(veille_cles_propositions($p), $clesAvant);
+    $auto = $regles && (str_contains($regles, 'appliquée') || str_starts_with($regles, 'Garde-fou'));
+    if (!$nouvelles && !$auto) return;
+    $n = ['prix' => count($p['prix']), 'stock' => count($p['stock']), 'verifier' => count($p['verifier'])];
+    $morceaux = array_filter([
+        $n['prix'] ? $n['prix'] . ' prix à valider' : null,
+        $n['stock'] ? $n['stock'] . ' stock' . ($n['stock'] > 1 ? 's' : '') . ' à mettre à jour' : null,
+        $n['verifier'] ? $n['verifier'] . ' à vérifier' : null,
+        $auto ? $regles : null,
+    ]);
+    // le lien ouvre l'onglet de la première nouveauté (prix, puis stock, puis à vérifier)
+    $onglets = array_map(fn($k) => explode(':', $k)[0], $nouvelles);
+    $premier = in_array('prix', $onglets, true) ? 'prix' : (in_array('stock', $onglets, true) || $auto ? 'stock' : 'verifier');
+    $nb = count($nouvelles);
+    $titre = $nb ? "Fournisseurs : $nb nouveauté" . ($nb > 1 ? 's' : '') . ' à valider' : 'Fournisseurs : ' . lcfirst($regles);
+    veille_notifier($titre, implode(' · ', $morceaux), 'veille.php?o=' . $premier, 'pf-fournisseurs');
+}
+
+// Rappel tous les 2 jours tant que des montres en vente n'ont pas leur lien (les épuisées ne comptent pas)
+const VEILLE_RAPPEL_LIENS = 2 * 86400;
+function veille_rappel_liens(): ?string {
+    $l = veille_liens_a_remplir();
+    if (!$l) return null;
+    $dernier = (int)(reglage('veille_rappel_liens') ?? 0);
+    if (time() - $dernier < VEILLE_RAPPEL_LIENS - 3600) return null;   // marge d'une heure : le Cron ne tombe jamais pile à la même seconde
+    $n = count($l);
+    $exemples = implode(', ', array_map(fn($m) => $m['ref'], array_slice($l, 0, 3))) . ($n > 3 ? '…' : '');
+    veille_notifier("Fournisseurs : $n montre" . ($n > 1 ? 's' : '') . ' sans lien', ($n > 1 ? "À compléter pour qu'elles soient surveillées : " : "À compléter pour qu'elle soit surveillée : ") . $exemples, 'veille.php?o=liens', 'pf-fournisseurs-liens');
+    reglage('veille_rappel_liens', (string)time());
+    return "rappel liens envoyé ($n)";
 }

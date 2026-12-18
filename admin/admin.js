@@ -414,7 +414,25 @@ if (app) {
     if (!form.modele.value.trim()) form.modele.value = code;
     verifCode(); apercu(); form.modele.focus();
   });
-  $("fourn-chips").addEventListener("change", () => { $("fourn-nouv").hidden = form.fournisseur.value !== "nouveau"; });
+  // Lien chez le fournisseur : vérifié pendant qu'on tape, selon le fournisseur choisi (le serveur revérifie)
+  function verifLien() {
+    const v = form.lien_fourn.value.trim(), m = $("lien-msg");
+    const fid = (form.querySelector("input[name=fournisseur]:checked") || {}).value || "";
+    const f = (cat.fournisseurs || []).find(x => String(x.id) === fid);
+    form.lien_fourn.placeholder = `Coller le lien de la montre chez ${f ? f.nom : "le fournisseur"}…`;
+    const dire = (t, c = "") => { m.textContent = t; m.className = "lien-msg" + (c ? " " + c : ""); };
+    if (!v) return dire(form.ref.value ? "" : "Sans lien, la montre ira dans Fournisseurs → Liens manquants.");
+    let u; try { u = new URL(v); } catch (e) { return dire("Ce n'est pas une adresse web.", "ko"); }
+    if (u.protocol !== "https:") return dire("Le lien doit commencer par https://", "ko");
+    if (u.pathname.length < 2) return dire("Colle la page de la montre, pas la page d'accueil.", "ko");
+    if (f && f.site) {
+      const d = new URL(f.site).hostname.replace(/^www\./, ""), h = u.hostname.replace(/^www\./, "");
+      if (h !== d && !h.endsWith("." + d)) return dire(`Ce lien n'est pas sur le site de ${f.nom} (${d}).`, "ko");
+    }
+    dire(f ? `Lien ${f.nom} correct : la montre sera surveillée dès la nuit suivante.` : "Lien enregistré avec la montre.", "ok");
+  }
+  form.lien_fourn.addEventListener("input", verifLien);
+  $("fourn-chips").addEventListener("change", () => { $("fourn-nouv").hidden = form.fournisseur.value !== "nouveau"; verifLien(); });
   $("fourn-sw").addEventListener("click", ev => {
     const b = ev.target.closest("button.sw"); if (!b) return;
     if (b.classList.contains("pris")) { toast("Cette couleur est déjà prise par un autre fournisseur : choisissez-en une autre.", "err"); return; }
@@ -481,10 +499,11 @@ if (app) {
       form.querySelector(`input[name=cat][value="${p.cat}"]`).checked = true;
       form.prix_achat.value = p.prix_achat ? String(p.prix_achat).replace(".", ",") : "";
       form.modele.value = p.modele || "";
+      form.lien_fourn.value = p.lien_fourn || "";
       verifCode();
       form.scrollIntoView({behavior: "smooth", block: "start"});
     }
-    apercu();
+    verifLien(); apercu();
   }
   $("fannuler").addEventListener("click", () => remplir(null));
   $("i-photo").addEventListener("change", () => {
@@ -746,7 +765,7 @@ if (appPage) {
 
   // --- notifications ---
   const etat = $("notif-etat"), on = $("notif-on"), off = $("notif-off"), test = $("notif-test"), prefs = $("prefs");
-  const boites = {commandes: $("p-commandes"), catalogue: $("p-catalogue"), calme: $("p-calme")};
+  const boites = {commandes: $("p-commandes"), catalogue: $("p-catalogue"), fournisseurs: $("p-fournisseurs"), calme: $("p-calme")};
   const b64 = s => { const p = "=".repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from(r, c => c.charCodeAt(0)); };
   const enc = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   const message = (t, cls = "") => { etat.textContent = t; etat.className = "app-etat " + cls; };
@@ -766,7 +785,7 @@ if (appPage) {
     else { message("Pas encore activées sur cet appareil."); on.hidden = false; prefs.classList.add("off"); }
     listeAppareils();
   }
-  const valeursPrefs = () => ({commandes: boites.commandes.checked ? 1 : 0, catalogue: boites.catalogue.checked ? 1 : 0, calme: boites.calme.checked ? 1 : 0});
+  const valeursPrefs = () => ({commandes: boites.commandes.checked ? 1 : 0, catalogue: boites.catalogue.checked ? 1 : 0, fournisseurs: boites.fournisseurs.checked ? 1 : 0, calme: boites.calme.checked ? 1 : 0});
 
   on.addEventListener("click", async () => {
     on.disabled = true;
@@ -803,7 +822,7 @@ if (appPage) {
     const box = $("appareils");
     const moiHash = abo ? await crypto.subtle.digest("SHA-256", new TextEncoder().encode(abo.endpoint)).then(b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("")).catch(() => "") : "";
     const cet = r.appareils.find(a => a.endpoint_hash === moiHash);
-    if (cet) { boites.commandes.checked = !!+cet.pref_commandes; boites.catalogue.checked = !!+cet.pref_catalogue; boites.calme.checked = !!+cet.calme; }
+    if (cet) { boites.commandes.checked = !!+cet.pref_commandes; boites.catalogue.checked = !!+cet.pref_catalogue; boites.fournisseurs.checked = !!+(cet.pref_fournisseurs ?? 1); boites.calme.checked = !!+cet.calme; }
     box.innerHTML = r.appareils.length ? r.appareils.map(a => `<div class="li"><div><b>${esc(a.appareil || "Appareil")}</b>${a.endpoint_hash === moiHash ? ' <small>(cet appareil)</small>' : ""}<br>
       <small>depuis le ${esc(a.cree_le.slice(8, 10) + "/" + a.cree_le.slice(5, 7) + "/" + a.cree_le.slice(0, 4))}</small></div>
       <button type="button" class="sbtn" data-retirer="${a.id}">Retirer</button></div>`).join("")

@@ -118,11 +118,12 @@ function envoyer_push(array $ab, array $donnees, string $urgence = 'normal'): in
 
 function heures_calmes(): bool { $h = (int)date('G'); return $h >= 23 || $h < 7; }
 
-// Envoie une notification aux appareils choisis. $categorie : commandes | catalogue | securite
+// Envoie une notification aux appareils choisis. $categorie : commandes | catalogue | fournisseurs | securite
 function notifier(array $abonnes, string $categorie, array $notif): void {
     foreach ($abonnes as $ab) {
         if ($categorie === 'commandes' && !$ab['pref_commandes']) continue;
         if ($categorie === 'catalogue' && !$ab['pref_catalogue']) continue;
+        if ($categorie === 'fournisseurs' && empty($ab['pref_fournisseurs'])) continue;
         $n = $notif;
         // heures calmes : la notification arrive sans son ni vibration (la sécurité, elle, sonne toujours)
         if ($categorie !== 'securite' && $ab['calme'] && heures_calmes()) $n['silent'] = true;
