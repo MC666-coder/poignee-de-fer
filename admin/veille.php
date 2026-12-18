@@ -14,7 +14,17 @@ $fournisseurDe = fn(array $m) => $m['fournisseur_id'] !== null ? ($fourn[(int)$m
 
 $err = [];
 $action = (string)($_POST['action'] ?? '');
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'selection') {
+const VEILLE_DECISIONS = ['prix_appliquer', 'prix_garder', 'stock_appliquer', 'stock_ignorer', 'verrouiller', 'deverrouiller', 'verif_ok'];
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, VEILLE_DECISIONS, true)) {
+    // Décision sur une proposition : rien ne change dans le catalogue sans ce clic
+    $retour = in_array((string)($_POST['o'] ?? ''), ['prix', 'stock', 'verifier'], true) ? $_POST['o'] : 'prix';
+    if (!csrf_ok()) $err[] = 'La page a expiré. Réessayez.';
+    else {
+        try { $_SESSION['flash_veille'] = ['ok', veille_decider($action, (string)($_POST['ref'] ?? ''), $moi['identifiant'])]; }
+        catch (RuntimeException $e) { $_SESSION['flash_veille'] = ['err', $e->getMessage()]; }
+        rediriger('veille.php?o=' . $retour);
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'selection') {
     // Enregistrer la sélection : chaque montre cochée, avec le lien écrit à l'écran (vide = effacer)
     if (!csrf_ok()) $err[] = 'La page a expiré. Réessayez.';
     else {
@@ -35,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'selection') {
         if ($faits) $_SESSION['flash_veille'] = ['ok', "$faits lien" . ($faits > 1 ? 's enregistrés' : ' enregistré') . ($changes ? " (dont $changes modifié" . ($changes > 1 ? 's' : '') . ')' : '') . '.'];
         elseif (!$erreurs) $_SESSION['flash_veille'] = ['ok', 'Aucun lien à enregistrer.'];
         $_SESSION['flash_veille_err'] = $erreurs;
-        rediriger('veille.php' . (($_POST['vue'] ?? '') === 'tous' ? '?vue=tous' : ''));
+        rediriger('veille.php?o=liens' . (($_POST['vue'] ?? '') === 'tous' ? '&vue=tous' : ''));
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // Boutons d'une seule montre : Enregistrer ou Effacer
@@ -52,7 +62,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'selection') {
             enregistrer_lien($ref, $lien);
             journaliser($moi['identifiant'], 'catalogue', 'modifiee', $ref, ($lien ? 'a enregistré le lien fournisseur de ' : 'a effacé le lien fournisseur de ') . nom_court($m['nom']));
             $_SESSION['flash_veille'] = ['ok', ($lien ? 'Lien enregistré : ' : 'Lien effacé : ') . nom_court($m['nom']) . " ($ref)."];
-            rediriger('veille.php' . (($_POST['vue'] ?? '') === 'tous' ? '?vue=tous' : '') . '#m-' . rawurlencode($ref));
+            rediriger('veille.php?o=liens' . (($_POST['vue'] ?? '') === 'tous' ? '&vue=tous' : '') . '#m-' . rawurlencode($ref));
         }
     }
 }
@@ -64,18 +74,36 @@ $lignes = veille_lignes();
 $avec = count(array_filter($montres, fn($m) => !empty($lignes[$m['ref']]['lien'])));
 $manquants = count($montres) - $avec;
 $vue = ($_GET['vue'] ?? '') === 'tous' || !$manquants ? 'tous' : 'manquants';
+$props = veille_propositions();
+$nb = ['prix' => count($props['prix']), 'stock' => count($props['stock']), 'verifier' => count($props['verifier'])];
+$onglets = ['liens' => 'Liens', 'prix' => 'Prix', 'stock' => 'Stock', 'verifier' => 'À vérifier', 'historique' => 'Historique'];
+$o = (string)($_GET['o'] ?? '');
+if (!isset($onglets[$o])) { $o = 'liens'; foreach (['prix', 'stock', 'verifier'] as $k) if ($nb[$k]) { $o = $k; break; } }
+$dernier = db()->query('SELECT * FROM veille_passages WHERE fin IS NOT NULL ORDER BY id DESC LIMIT 1')->fetch();
+$actif = $dernier && strtotime($dernier['fin']) > time() - 36 * 3600;
+$date_fr = fn(?string $d) => $d ? date('d/m à H\hi', strtotime($d)) : '';
+$eur = fn($v) => number_format((float)$v, 2, ',', ' ') . ' €';
+$fcfa = fn($v) => number_format((int)$v, 0, ',', ' ') . ' FCFA';
 
 admin_haut('Fournisseurs à vérifier', 'veille');
 ?>
 <div class="vl">
   <div class="vl-top">
-    <div><h1 class="t">Fournisseurs à vérifier</h1><p class="lead" style="margin:0">Chaque nuit, le script comparera ton catalogue avec les sites des fournisseurs. Pour ça, chaque montre a besoin de son lien chez son fournisseur.</p></div>
-    <div class="vl-live"><span class="vl-dot off"></span><div><b>Script pas encore actif</b><br>Étape 2 sur 7 : les liens</div></div>
+    <div><h1 class="t">Fournisseurs à vérifier</h1><p class="lead" style="margin:0">Chaque nuit, le script compare ton catalogue avec les sites des fournisseurs. Il ne change rien tout seul : tu décides ici.</p></div>
+    <div class="vl-live"><span class="vl-dot<?= $actif ? '' : ' off' ?>"></span><div><?php if ($dernier): ?><b>Dernier passage : <?= e($date_fr($dernier['fin'])) ?></b><br><?= (int)$dernier['lues'] ?> montre<?= $dernier['lues'] > 1 ? 's' : '' ?> lue<?= $dernier['lues'] > 1 ? 's' : '' ?><?= $dernier['note'] ? ' · ' . e($dernier['note']) : '' ?><?php else: ?><b>Script pas encore lancé</b><br>Aucun passage pour l'instant<?php endif; ?></div></div>
   </div>
 
   <?php if ($flash): ?><div class="msg <?= $flash[0] ?>"><?= e($flash[1]) ?></div><?php endif; ?>
   <?php foreach ($err as $m): ?><div class="msg err"><?= e($m) ?></div><?php endforeach; ?>
 
+  <?php if ($o !== 'liens'): ?>
+  <div class="vl-kpis">
+    <div class="vl-kp<?= $nb['prix'] ? ' a' : ' s' ?>"><b><?= $nb['prix'] ?></b><span>prix à valider</span></div>
+    <div class="vl-kp<?= $nb['stock'] ? ' a' : ' s' ?>"><b><?= $nb['stock'] ?></b><span>stocks à mettre à jour</span></div>
+    <div class="vl-kp<?= $nb['verifier'] ? ' a' : ' s' ?>"><b><?= $nb['verifier'] ?></b><span>à vérifier</span></div>
+    <div class="vl-kp"><b><?= $props['lues'] ?><small> / <?= $avec ?></small></b><span>montres déjà lues</span></div>
+  </div>
+  <?php else: ?>
   <div class="vl-kpis">
     <div class="vl-kp s"><b><?= $avec ?></b><span>montres avec leur lien</span></div>
     <div class="vl-kp <?= $manquants ? 'a' : 's' ?>"><b><?= $manquants ?></b><span>liens manquants</span></div>
@@ -83,20 +111,22 @@ admin_haut('Fournisseurs à vérifier', 'veille');
       <div class="vl-kp"><b><?= $n ?><small> / <?= $f['montres'] ?></small></b><span><i class="vl-pt" style="background:<?= e($f['couleur']) ?>"></i><?= e($f['nom']) ?></span></div>
     <?php endforeach; ?>
   </div>
+  <?php endif; ?>
 
   <div class="vl-bar">
     <div class="vl-seg" role="tablist" aria-label="Onglets">
-      <span class="on" role="tab" aria-selected="true">Liens<?php if ($manquants): ?><em><?= $manquants ?></em><?php endif; ?></span>
-      <span class="off" title="Arrive avec le script de nuit">Prix</span>
-      <span class="off" title="Arrive avec le script de nuit">Stock</span>
-      <span class="off" title="Arrive avec le script de nuit">À vérifier</span>
-      <span class="off" title="Arrive avec le script de nuit">Historique</span>
+      <?php foreach ($onglets as $k => $t): $c = $k === 'liens' ? $manquants : ($nb[$k] ?? 0); ?>
+        <a href="veille.php?o=<?= $k ?>" role="tab" class="<?= $o === $k ? 'on' : '' ?>" aria-selected="<?= $o === $k ? 'true' : 'false' ?>"><?= $t ?><?php if ($c): ?><em><?= $c ?></em><?php endif; ?></a>
+      <?php endforeach; ?>
     </div>
+    <?php if ($o === 'liens'): ?>
     <div class="vl-vue">
-      <a href="veille.php" class="<?= $vue === 'manquants' ? 'on' : '' ?>">Manquants (<?= $manquants ?>)</a>
-      <a href="veille.php?vue=tous" class="<?= $vue === 'tous' ? 'on' : '' ?>">Toutes (<?= count($montres) ?>)</a>
+      <a href="veille.php?o=liens" class="<?= $vue === 'manquants' ? 'on' : '' ?>">Manquants (<?= $manquants ?>)</a>
+      <a href="veille.php?o=liens&amp;vue=tous" class="<?= $vue === 'tous' ? 'on' : '' ?>">Toutes (<?= count($montres) ?>)</a>
     </div>
+    <?php endif; ?>
   </div>
+<?php if ($o === 'liens'): ?>
   <input type="search" id="vl-cherche" class="p-cherche" placeholder="Rechercher : nom, réf PF, fournisseur…" aria-label="Rechercher une montre" autocomplete="off">
 
   <?php if ($vue === 'manquants' && !$manquants): ?><p class="lead">Toutes les montres ont leur lien.</p><?php endif; ?>
@@ -128,8 +158,10 @@ admin_haut('Fournisseurs à vérifier', 'veille');
     <button class="sbtn gold" type="submit" id="vl-tout-btn" disabled>Enregistrer la sélection</button>
   </form>
   <p class="note">Ces liens restent dans l'admin : ils n'apparaissent ni sur le site, ni dans le Catalogue. Le lien doit mener au site du fournisseur de la montre (<?= e(implode(', ', array_filter(array_map(fn($f) => $f['site'] ? domaine_de($f['site']) : null, $fourn)))) ?>).</p>
+<?php else: include __DIR__ . '/_veille_onglets.php'; endif; ?>
 </div>
 
+<?php if ($o === 'liens'): ?>
 <script nonce="<?= nonce() ?>">
 {
   // Sélection : on coche des montres (ou « Tout sélectionner »), puis « Enregistrer la sélection »
@@ -178,5 +210,6 @@ admin_haut('Fournisseurs à vérifier', 'veille');
   maj();
 }
 </script>
+<?php endif; ?>
 <script src="<?= asset('assets/js/app.js', '../') ?>"></script>
 <?php admin_bas();

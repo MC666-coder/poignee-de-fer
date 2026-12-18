@@ -1,0 +1,67 @@
+<?php
+// ============================================================
+//  SCRIPT DE NUIT : vérification des montres chez leurs fournisseurs (sans IA)
+//  Lancé par la tâche Cron de LWS :  php /htdocs/cron/veille_fournisseurs.php
+//  Il lit le prix et la disponibilité de chaque montre qui a un lien, et note ce qu'il voit.
+//  Il NE MODIFIE PAS le catalogue : les propositions arriveront dans Admin → Fournisseurs.
+//
+//  Options (pour les essais) :
+//    --limite=5           nombre maximum de montres lues (par fournisseur)
+//    --fournisseur=OCARAT un seul fournisseur
+//    --ref=PF-26          une seule montre
+//    --sans-pause         pas d'attente entre deux pages (jamais pour WatchClick)
+// ============================================================
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }       // jamais lancé depuis un navigateur
+$_SERVER['REQUEST_METHOD'] = 'GET'; $_SERVER['SCRIPT_NAME'] = '/cron/veille_fournisseurs.php';
+require __DIR__ . '/../inc/auth.php';
+require_once __DIR__ . '/../inc/veille.php';
+set_time_limit(0);
+
+$opt = getopt('', ['limite:', 'fournisseur:', 'ref:', 'sans-pause']);
+$limite = isset($opt['limite']) ? max(1, (int)$opt['limite']) : null;
+$dire = fn(string $t) => print(date('H:i:s') . "  $t\n");
+
+// Un seul passage à la fois (si le précédent n'est pas fini, on ne relance pas)
+$verrou = fopen(sys_get_temp_dir() . '/poignee_veille.lock', 'c');
+if (!$verrou || !flock($verrou, LOCK_EX | LOCK_NB)) { $dire('Un passage est déjà en cours : arrêt.'); exit(0); }
+
+// Montres en ligne qui ont un lien. Les moins récemment vérifiées d'abord : si la nuit ne suffit pas, on reprend où on en était.
+$sql = 'SELECT p.ref, p.nom, p.modele, p.prix_achat, p.stock, f.nom AS fournisseur, v.*
+        FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref JOIN fournisseurs f ON f.id = p.fournisseur_id
+        WHERE p.actif = 1 AND v.lien IS NOT NULL AND v.lien <> \'\'';
+$args = [];
+if (!empty($opt['fournisseur'])) { $sql .= ' AND f.nom = ?'; $args[] = $opt['fournisseur']; }
+if (!empty($opt['ref'])) { $sql .= ' AND p.ref = ?'; $args[] = $opt['ref']; }
+$st = db()->prepare($sql . ' ORDER BY v.verifie_le IS NOT NULL, v.verifie_le, p.ref');
+$st->execute($args);
+$parFourn = [];
+foreach ($st as $m) $parFourn[$m['fournisseur']][] = $m;
+
+db()->prepare('INSERT INTO veille_passages (debut) VALUES (?)')->execute([now()]);
+$passage = (int)db()->lastInsertId();
+$lues = 0; $chg = 0; $err = 0; $notes = [];
+
+// Les fournisseurs sont lus l'un après l'autre (un seul site à la fois)
+foreach ($parFourn as $fourn => $montres) {
+    $reg = reglage_lecture($fourn);
+    if ($reg['mode'] === 'manuel') { $notes[] = "$fourn : vérification à la main"; $dire("$fourn : pas de lecture automatique."); continue; }
+    $max = min($reg['max'], $limite ?? PHP_INT_MAX);
+    $dire("$fourn : " . min($max, count($montres)) . ' montre(s) à lire sur ' . count($montres) . " (pause {$reg['pause']} s).");
+    foreach (array_slice($montres, 0, $max) as $i => $m) {
+        if ($i > 0 && $reg['pause'] && !(isset($opt['sans-pause']) && $reg['mode'] !== 'shopify')) sleep($reg['pause']);
+        $r = veille_lire_montre($m, $reg);
+        $chg += veille_enregistrer_lecture($m['ref'], $m, $r);
+        if ($r['etat'] === 'bloque') {
+            $err++; $notes[] = "$fourn a refusé (code {$r['http']}) : arrêt pour cette nuit";
+            $dire("  {$m['ref']}  BLOQUÉ (code {$r['http']}) : on arrête $fourn pour cette nuit.");
+            break;
+        }
+        if ($r['etat'] === 'erreur') $err++;
+        $lues++;
+        $dire(sprintf('  %-9s %-11s %s', $m['ref'], $r['etat'], $r['detail']));
+    }
+}
+
+db()->prepare('UPDATE veille_passages SET fin = ?, lues = ?, changements = ?, erreurs = ?, note = ? WHERE id = ?')
+    ->execute([now(), $lues, $chg, $err, mb_substr(implode(' · ', $notes), 0, 255) ?: null, $passage]);
+$dire("Fini : $lues montre(s) lue(s), $chg changement(s), $err problème(s).");

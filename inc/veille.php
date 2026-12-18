@@ -45,3 +45,212 @@ function enregistrer_lien(string $ref, ?string $lien): void {
     if ($id = $st->fetchColumn()) db()->prepare('UPDATE veille_montres SET lien = ?, modifie_le = ? WHERE id = ?')->execute([$lien, now(), $id]);
     else db()->prepare('INSERT INTO veille_montres (produit_ref, lien, modifie_le) VALUES (?, ?, ?)')->execute([$ref, $lien, now()]);
 }
+
+// ============================================================
+//  LECTURE DES PAGES FOURNISSEURS (script de nuit, sans IA)
+//  On lit seulement le prix et la disponibilité affichés sur la page de la montre.
+//  Politesse : une page à la fois, une pause entre deux pages, arrêt immédiat si le site refuse.
+// ============================================================
+
+// Rythme de lecture par fournisseur. WatchClick refuse vite (code 429) : très lent, et peu de pages par nuit.
+// MONTING interdit les robots d'IA dans son robots.txt : pas de lecture automatique tant que ce n'est pas décidé.
+function reglage_lecture(string $fournisseur): array {
+    return match (mb_strtolower($fournisseur)) {
+        'watchclick' => ['mode' => 'shopify', 'pause' => 240, 'max' => 30],
+        'monting'    => ['mode' => 'manuel',  'pause' => 0,   'max' => 0],
+        default      => ['mode' => 'jsonld',  'pause' => 10,  'max' => 400],
+    };
+}
+
+const VEILLE_AGENT = 'PoigneeDeFer-veille/1.0 (verification prix et stock revendeur; +https://poigneedefer.fr)';
+
+// Télécharge une page. Renvoie [code HTTP, contenu].
+function veille_telecharger(string $url): array {
+    $ch = curl_init($url);
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 3,
+        CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_ENCODING => '',
+        CURLOPT_USERAGENT => VEILLE_AGENT, CURLOPT_HTTPHEADER => ['Accept-Language: fr-FR,fr;q=0.9'],
+        CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+    ]);
+    $corps = curl_exec($ch);
+    $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    curl_close($ch);
+    return [$code, is_string($corps) ? substr($corps, 0, 3_000_000) : ''];
+}
+
+// « Disponible » d'après le texte schema.org (InStock, LimitedAvailability…). null = on ne sait pas.
+function veille_dispo_schema(?string $a): ?int {
+    if (!$a) return null;
+    $a = strtolower(basename(str_replace('\\', '/', $a)));
+    if (in_array($a, ['instock', 'limitedavailability', 'onlineonly', 'instoreonly'], true)) return 1;
+    if (in_array($a, ['outofstock', 'soldout', 'discontinued', 'preorder', 'backorder', 'presale'], true)) return 0;
+    return null;
+}
+
+// Prix et disponibilité dans les données « Product » (JSON-LD) de la page : Montre_outlet, OCARAT…
+function veille_lire_jsonld(string $html): array {
+    preg_match_all('~<script[^>]+application/ld\+json[^>]*>(.*?)</script>~si', $html, $m);
+    foreach ($m[1] as $bloc) {
+        $d = json_decode(trim(html_entity_decode($bloc, ENT_QUOTES | ENT_HTML5, 'UTF-8')), true);
+        if (!is_array($d)) $d = json_decode(trim($bloc), true);
+        if (!is_array($d)) continue;
+        $liste = isset($d['@graph']) ? $d['@graph'] : (array_is_list($d) ? $d : [$d]);
+        foreach ($liste as $p) {
+            $type = (array)($p['@type'] ?? []);
+            if (!in_array('Product', $type, true) || empty($p['offers'])) continue;
+            $o = $p['offers'];
+            if (array_is_list($o)) $o = $o[0] ?? [];
+            $prix = $o['price'] ?? $o['lowPrice'] ?? null;
+            return ['prix' => is_numeric($prix) ? round((float)$prix, 2) : null, 'dispo' => veille_dispo_schema($o['availability'] ?? null),
+                    'devise' => $o['priceCurrency'] ?? 'EUR', 'nom' => (string)($p['name'] ?? '')];
+        }
+    }
+    return ['prix' => null, 'dispo' => null, 'devise' => null, 'nom' => ''];
+}
+
+// Boutique Shopify (WatchClick) : la fiche « .js » est légère (prix en centimes, disponible oui/non)
+function veille_lire_shopify(string $json): array {
+    $d = json_decode($json, true);
+    if (!is_array($d) || !isset($d['price'])) return ['prix' => null, 'dispo' => null, 'devise' => null, 'nom' => ''];
+    return ['prix' => round($d['price'] / 100, 2), 'dispo' => !empty($d['available']) ? 1 : 0, 'devise' => 'EUR', 'nom' => (string)($d['title'] ?? '')];
+}
+
+// Le code modèle apparaît-il sur la page ? (sinon le lien mène peut-être à une autre montre)
+function veille_code_present(string $page, ?string $modele): ?bool {
+    if (!$modele) return null;
+    $plat = fn($t) => preg_replace('/[^a-z0-9]/', '', strtolower($t));
+    return str_contains($plat($page), $plat($modele));
+}
+
+// Lit une montre chez son fournisseur. Renvoie le résultat sans rien modifier dans le catalogue.
+// etat : ok | rupture | prix | introuvable | a_verifier | bloque | erreur
+function veille_lire_montre(array $m, array $reglage): array {
+    $url = $reglage['mode'] === 'shopify' ? rtrim($m['lien'], '/') . '.js' : $m['lien'];
+    [$code, $corps] = veille_telecharger($url);
+    $r = ['http' => $code, 'prix' => null, 'dispo' => null, 'etat' => 'erreur', 'detail' => ''];
+    if (in_array($code, [403, 406, 429, 503], true)) return ['etat' => 'bloque', 'detail' => "Le site a refusé la lecture (code $code)."] + $r;
+    if (in_array($code, [404, 410], true)) return ['etat' => 'introuvable', 'detail' => "La page de la montre n'existe plus chez le fournisseur (code $code)."] + $r;
+    if ($code !== 200 || $corps === '') return ['detail' => $code ? "Réponse inattendue du site (code $code)." : 'Site injoignable.'] + $r;
+
+    $lu = $reglage['mode'] === 'shopify' ? veille_lire_shopify($corps) : veille_lire_jsonld($corps);
+    $r['prix'] = $lu['prix']; $r['dispo'] = $lu['dispo'];
+    if ($lu['devise'] && $lu['devise'] !== 'EUR') return ['etat' => 'a_verifier', 'detail' => "Prix affiché en {$lu['devise']}, pas en euros."] + $r;
+    if ($lu['prix'] === null && $lu['dispo'] === null) return ['etat' => 'a_verifier', 'detail' => "Prix et disponibilité introuvables sur la page."] + $r;
+    if (veille_code_present($corps, $m['modele'] ?? null) === false) return ['etat' => 'a_verifier', 'detail' => "Le code {$m['modele']} n'apparaît pas sur la page : le lien mène peut-être à une autre montre."] + $r;
+
+    $eur = fn($v) => number_format((float)$v, 2, ',', ' ') . ' €';
+    $achat = $m['prix_achat'] !== null ? (float)$m['prix_achat'] : null;
+    $txt = ($lu['prix'] !== null ? $eur($lu['prix']) : 'prix non affiché') . ($achat !== null ? ' (achat noté : ' . $eur($achat) . ')' : '')
+         . ' · ' . ($lu['dispo'] === 1 ? 'en stock' : ($lu['dispo'] === 0 ? 'en rupture' : 'disponibilité inconnue'));
+    $etat = $lu['dispo'] === 0 ? 'rupture' : ($lu['prix'] !== null && $achat !== null && abs($lu['prix'] - $achat) >= 0.01 ? 'prix' : 'ok');
+    return ['etat' => $etat, 'detail' => $txt] + $r;
+}
+
+// Enregistre le résultat d'une lecture + l'historique des changements. Ne touche jamais au catalogue.
+function veille_enregistrer_lecture(string $ref, array $avant, array $r): int {
+    $chg = 0;
+    $hist = db()->prepare('INSERT INTO veille_historique (produit_ref, quoi, avant, apres, cree_le) VALUES (?, ?, ?, ?, ?)');
+    $deja = $avant['verifie_le'] !== null;
+    if ($r['prix'] !== null && $deja && $avant['prix_fourn'] !== null && abs((float)$avant['prix_fourn'] - $r['prix']) >= 0.01) { $hist->execute([$ref, 'prix', $avant['prix_fourn'], $r['prix'], now()]); $chg++; }
+    if ($r['dispo'] !== null && $deja && $avant['dispo_fourn'] !== null && (int)$avant['dispo_fourn'] !== $r['dispo']) { $hist->execute([$ref, 'dispo', $avant['dispo_fourn'], $r['dispo'], now()]); $chg++; }
+    if ($r['etat'] === 'introuvable' && $avant['etat'] !== 'introuvable') { $hist->execute([$ref, 'introuvable', $avant['etat'], 'introuvable', now()]); $chg++; }
+    if ($r['etat'] === 'bloque') {   // site qui refuse : on garde la dernière lecture valable, on note juste la tentative
+        db()->prepare('UPDATE veille_montres SET http = ? WHERE produit_ref = ?')->execute([$r['http'], $ref]);
+        return 0;
+    }
+    db()->prepare('UPDATE veille_montres SET verifie_le = ?, etat = ?, detail = ?, http = ?, prix_fourn = COALESCE(?, prix_fourn), dispo_fourn = COALESCE(?, dispo_fourn) WHERE produit_ref = ?')
+        ->execute([now(), $r['etat'], mb_substr($r['detail'], 0, 255), $r['http'], $r['prix'], $r['dispo'], $ref]);
+    return $chg;
+}
+
+// ============================================================
+//  PROPOSITIONS (onglets Prix, Stock, À vérifier) et décisions de l'équipe
+//  Rien n'est appliqué sans un clic : « Appliquer » change le catalogue, « Garder » / « Ignorer »
+//  mettent la proposition de côté tant que le fournisseur n'affiche rien de nouveau.
+// ============================================================
+const VEILLE_ECART_MAX = 0.30;   // au-delà de 30 % d'écart de prix d'un coup : « À vérifier », pas « Prix »
+
+// Toutes les montres en ligne qui ont un lien, avec ce que le script a lu
+function veille_montres_lues(): array {
+    return db()->query('SELECT p.ref, p.nom, p.img, p.modele, p.prix, p.prix_achat, p.stock, f.nom AS fournisseur, f.couleur, v.*
+        FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref LEFT JOIN fournisseurs f ON f.id = p.fournisseur_id
+        WHERE p.actif = 1 AND v.lien IS NOT NULL AND v.lien <> \'\' ORDER BY p.ref')->fetchAll();
+}
+
+function veille_ecart(array $m): ?float {
+    if ($m['prix_fourn'] === null || $m['prix_achat'] === null || (float)$m['prix_achat'] <= 0) return null;
+    return ((float)$m['prix_fourn'] - (float)$m['prix_achat']) / (float)$m['prix_achat'];
+}
+
+// Range chaque montre lue dans le bon onglet
+function veille_propositions(): array {
+    $o = ['prix' => [], 'stock' => [], 'verifier' => [], 'lues' => 0, 'jamais' => 0];
+    foreach (veille_montres_lues() as $m) {
+        if ($m['verifie_le'] === null) { $o['jamais']++; continue; }
+        $o['lues']++;
+        if (in_array($m['etat'], ['a_verifier', 'introuvable', 'erreur'], true)) { $o['verifier'][] = $m; continue; }
+        $ecart = veille_ecart($m);
+        $garde = $m['prix_ignore'] !== null && $m['prix_fourn'] !== null && abs((float)$m['prix_ignore'] - (float)$m['prix_fourn']) < 0.01;
+        if ($ecart !== null && abs($ecart) >= 0.0001 && !$garde) {
+            if (abs($ecart) > VEILLE_ECART_MAX) $o['verifier'][] = $m + ['raison' => sprintf("Le prix a bougé de %+d %% d'un coup : à confirmer avant d'appliquer.", round($ecart * 100))];
+            else $o['prix'][] = $m;
+        }
+        if (!$m['verrou'] && $m['dispo_fourn'] !== null && ($m['dispo_ignore'] === null || (int)$m['dispo_ignore'] !== (int)$m['dispo_fourn'])) {
+            if ((int)$m['dispo_fourn'] === 0 && (int)$m['stock'] > 0) $o['stock'][] = $m + ['sens' => 'rupture'];
+            elseif ((int)$m['dispo_fourn'] === 1 && (int)$m['stock'] <= 0) $o['stock'][] = $m + ['sens' => 'retour'];
+        }
+    }
+    return $o;
+}
+
+function veille_noter(string $ref, string $quoi, $avant, $apres, string $par): void {
+    db()->prepare('INSERT INTO veille_historique (produit_ref, quoi, avant, apres, cree_le, par) VALUES (?, ?, ?, ?, ?, ?)')
+        ->execute([$ref, $quoi, $avant === null ? null : (string)$avant, $apres === null ? null : (string)$apres, now(), $par]);
+}
+
+// Exécute un bouton de la page. Renvoie le message à afficher (ou lève une exception avec le message d'erreur).
+function veille_decider(string $action, string $ref, string $par): string {
+    $st = db()->prepare('SELECT p.ref, p.nom, p.prix, p.prix_achat, p.stock, v.* FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref WHERE p.ref = ? AND p.actif = 1');
+    $st->execute([$ref]);
+    $m = $st->fetch();
+    if (!$m) throw new RuntimeException('Montre introuvable.');
+    $nom = nom_court($m['nom']) . " ($ref)";
+    $eur = fn($v) => number_format((float)$v, 2, ',', ' ') . ' €';
+    switch ($action) {
+        case 'prix_appliquer':
+            if ($m['prix_fourn'] === null) throw new RuntimeException("Pas de prix lu pour $nom.");
+            $achat = (float)$m['prix_fourn']; $vente = prix_site_fcfa($achat);
+            db()->prepare('UPDATE produits SET prix_achat = ?, prix = ? WHERE ref = ?')->execute([$achat, $vente, $ref]);
+            db()->prepare('UPDATE veille_montres SET prix_ignore = NULL, etat = ? WHERE produit_ref = ?')->execute([(int)$m['dispo_fourn'] === 0 ? 'rupture' : 'ok', $ref]);
+            veille_noter($ref, 'prix_applique', $m['prix_achat'] . ' € / ' . $m['prix'] . ' FCFA', $achat . ' € / ' . $vente . ' FCFA', $par);
+            journaliser($par, 'catalogue', 'modifiee', $ref, "a appliqué le prix du fournisseur à $nom : achat " . $eur($achat) . ', vente ' . number_format($vente, 0, ',', ' ') . ' FCFA');
+            return "Prix appliqué : $nom passe à " . number_format($vente, 0, ',', ' ') . ' FCFA.';
+        case 'prix_garder':
+            db()->prepare('UPDATE veille_montres SET prix_ignore = prix_fourn WHERE produit_ref = ?')->execute([$ref]);
+            veille_noter($ref, 'prix_garde', $m['prix_achat'], $m['prix_fourn'], $par);
+            return "Prix gardé pour $nom : on ne le reproposera que si le fournisseur change encore son prix.";
+        case 'stock_appliquer':
+            if ($m['dispo_fourn'] === null) throw new RuntimeException("Pas de disponibilité lue pour $nom.");
+            $nouveau = (int)$m['dispo_fourn'] === 0 ? 0 : 1;
+            db()->prepare('UPDATE produits SET stock = ? WHERE ref = ?')->execute([$nouveau, $ref]);
+            veille_noter($ref, 'stock_applique', $m['stock'], $nouveau, $par);
+            journaliser($par, 'catalogue', 'modifiee', $ref, ($nouveau ? 'a remis en vente ' : 'a mis en Épuisée ') . "$nom (fournisseur)");
+            return $nouveau ? "$nom est de nouveau en vente (stock 1)." : "$nom est maintenant Épuisée sur le site.";
+        case 'stock_ignorer':
+            db()->prepare('UPDATE veille_montres SET dispo_ignore = dispo_fourn WHERE produit_ref = ?')->execute([$ref]);
+            veille_noter($ref, 'stock_ignore', $m['stock'], $m['dispo_fourn'], $par);
+            return "Proposition ignorée pour $nom.";
+        case 'verrouiller':
+        case 'deverrouiller':
+            $v = $action === 'verrouiller' ? 1 : 0;
+            db()->prepare('UPDATE veille_montres SET verrou = ? WHERE produit_ref = ?')->execute([$v, $ref]);
+            veille_noter($ref, $action, null, null, $par);
+            return $v ? "$nom est verrouillée : le stock ne sera plus proposé pour elle." : "$nom est déverrouillée.";
+        case 'verif_ok':      // « C'est vérifié » : on efface l'alerte jusqu'à la prochaine lecture
+            db()->prepare("UPDATE veille_montres SET etat = 'vu', prix_ignore = prix_fourn WHERE produit_ref = ?")->execute([$ref]);
+            veille_noter($ref, 'verifie', $m['etat'], null, $par);
+            return "Alerte retirée pour $nom.";
+    }
+    throw new RuntimeException('Action inconnue.');
+}

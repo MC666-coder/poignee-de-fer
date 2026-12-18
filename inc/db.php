@@ -311,6 +311,30 @@ function db(): PDO {
         detail VARCHAR(255) NULL,
         modifie_le DATETIME NULL
     )$tail");
+    // Ce que le script de nuit a lu chez le fournisseur (prix en €, disponible ou non, code de réponse du site)
+    // prix_ignore / dispo_ignore : proposition refusée (« Garder », « Ignorer ») tant que le fournisseur n'affiche rien de nouveau
+    foreach (['prix_fourn' => 'DECIMAL(9,2) NULL', 'dispo_fourn' => 'TINYINT NULL', 'http' => 'INT NULL', 'prix_ignore' => 'DECIMAL(9,2) NULL', 'dispo_ignore' => 'TINYINT NULL'] as $col => $def)
+        if (!colonne_existe($pdo, 'veille_montres', $col)) $pdo->exec("ALTER TABLE veille_montres ADD COLUMN $col $def");
+    // Historique des changements vus chez les fournisseurs (prix, disponibilité, page disparue)
+    $pdo->exec("CREATE TABLE IF NOT EXISTS veille_historique (
+        id $auto,
+        produit_ref VARCHAR(20) NOT NULL,
+        quoi VARCHAR(20) NOT NULL,
+        avant VARCHAR(60) NULL,
+        apres VARCHAR(60) NULL,
+        cree_le DATETIME NOT NULL
+    )$tail");
+    if (!colonne_existe($pdo, 'veille_historique', 'par')) $pdo->exec('ALTER TABLE veille_historique ADD COLUMN par VARCHAR(60) NULL');   // vide = le script
+    // Un passage du script : quand, combien de montres lues, problèmes rencontrés
+    $pdo->exec("CREATE TABLE IF NOT EXISTS veille_passages (
+        id $auto,
+        debut DATETIME NOT NULL,
+        fin DATETIME NULL,
+        lues INT NOT NULL DEFAULT 0,
+        changements INT NOT NULL DEFAULT 0,
+        erreurs INT NOT NULL DEFAULT 0,
+        note VARCHAR(255) NULL
+    )$tail");
     if (DB_DRIVER !== 'sqlite' && !reglage_brut($pdo, 'schema_theme_40')) {          // thème libre (40 caractères)
         $pdo->exec('ALTER TABLE coffrets MODIFY theme VARCHAR(40) NOT NULL');
         $pdo->prepare('INSERT INTO reglages (cle, valeur) VALUES (?, ?)')->execute(['schema_theme_40', '1']);
