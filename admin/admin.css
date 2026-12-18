@@ -562,3 +562,4 @@ details.panel>summary{cursor:pointer}
 .lien-msg{display:block;font-size:12px;font-weight:400;min-height:16px;margin-top:4px;color:var(--soft)}
 .lien-msg.ok{color:#5fd3a0}.lien-msg.ko{color:#ff9d90}
 @media (max-width:760px){.modele-lien{grid-template-columns:1fr}}
+.vl [hidden]{display:none!important}

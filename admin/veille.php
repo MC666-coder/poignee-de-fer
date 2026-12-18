@@ -86,7 +86,8 @@ $avec = count(array_filter($montres, fn($m) => !empty($lignes[$m['ref']]['lien']
 // elle n'est ni comptée ni rappelée, et revient ici si elle repasse en stock.
 $sansLienEpuisee = fn(array $m) => empty($lignes[$m['ref']]['lien']) && (int)$m['stock'] <= 0;
 $manquants = count($montres) - $avec - count(array_filter($montres, $sansLienEpuisee));
-$vue = ($_GET['vue'] ?? '') === 'tous' || !$manquants ? 'tous' : 'manquants';
+$vue = ($_GET['vue'] ?? '') === 'tous' ? 'tous' : 'manquants';   // toujours « Manquants » par défaut
+$rien = $vue === 'manquants' && !$manquants;   // rien à remplir : pas de liste, pas de recherche
 $props = veille_propositions();
 $recentes = veille_ruptures_recentes();
 $nb = ['prix' => count($props['prix']), 'stock' => count($props['stock']) + count($recentes), 'verifier' => count($props['verifier'])];
@@ -141,9 +142,9 @@ admin_haut('Fournisseurs à vérifier', 'veille');
     <?php endif; ?>
   </div>
 <?php if ($o === 'liens'): ?>
-  <input type="search" id="vl-cherche" class="p-cherche" placeholder="Rechercher : nom, réf PF, fournisseur…" aria-label="Rechercher une montre" autocomplete="off">
+  <input type="search" id="vl-cherche"<?= $rien ? ' hidden' : '' ?> class="p-cherche" placeholder="Rechercher : nom, réf PF, fournisseur…" aria-label="Rechercher une montre" autocomplete="off">
 
-  <?php if ($vue === 'manquants' && !$manquants): ?><p class="lead">Toutes les montres en vente ont leur lien.</p><?php endif; ?>
+  <?php if ($rien): ?><div class="vl-vide"><b>Toutes les montres en vente ont leur lien.</b><span>Une montre ajoutée sans lien apparaîtra ici. Pour voir ou corriger un lien : <a href="veille.php?o=liens&amp;vue=tous">Toutes (<?= count($montres) ?>)</a>.</span></div><?php endif; ?>
   <div class="vl-list" id="vl-list">
     <?php foreach ($montres as $m):
       $l = $lignes[$m['ref']]['lien'] ?? null;
@@ -167,7 +168,7 @@ admin_haut('Fournisseurs à vérifier', 'veille');
     <?php endforeach; ?>
   </div>
   <p class="cf-aucune" id="vl-aucune" hidden>Aucune montre ne correspond à cette recherche.</p>
-  <form method="post" id="vl-tout" class="vl-tout">
+  <form method="post" id="vl-tout" class="vl-tout"<?= $rien ? ' hidden' : '' ?>>
     <?= csrf_field() ?><input type="hidden" name="action" value="selection"><input type="hidden" name="vue" value="<?= $vue ?>">
     <label class="vl-tous"><input type="checkbox" id="vl-tous"> Tout sélectionner</label>
     <span id="vl-modifs">Aucune montre sélectionnée</span>
