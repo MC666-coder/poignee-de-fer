@@ -240,6 +240,13 @@ function db(): PDO {
         $maj->execute(['https://montres-outlet.com/vente-flash', 'Montre_outlet']);
         $maj->execute(['https://watchclick.com/', 'WatchClick']);
     }
+    // Adresses des fournisseurs corrigées (18 déc. 2026) : la page d'accueil de chaque site
+    $vieux = ['Montre_outlet' => ['https://montres-outlet.com/vente-flash', 'https://montres-outlet.com'], 'WatchClick' => ['https://watchclick.com/', 'https://watchclick.com']];
+    $maj = $pdo->prepare('UPDATE fournisseurs SET site = ? WHERE nom = ? AND site = ?');
+    foreach ($vieux as $nom => [$avant, $apres]) $maj->execute([$apres, $nom, $avant]);
+    // Sites des fournisseurs ajoutés ensuite, seulement s'ils n'ont pas encore d'adresse
+    $site = $pdo->prepare("UPDATE fournisseurs SET site = ? WHERE nom = ? AND (site IS NULL OR site = '')");
+    foreach (['OCARAT' => 'https://ocarat.com', 'MONTING' => 'https://www.monting.fr'] as $nom => $url) $site->execute([$url, $nom]);
     // Code modèle du fabricant (ex. MTP-1302PD-7A1VEF) : admin, PDF et Excel seulement, jamais sur le site public
     if (!colonne_existe($pdo, 'produits', 'modele')) $pdo->exec('ALTER TABLE produits ADD COLUMN modele VARCHAR(40) NULL');
     if (!colonne_existe($pdo, 'produits', 'prix_achat')) $pdo->exec('ALTER TABLE produits ADD COLUMN prix_achat DECIMAL(9,2) NULL');
@@ -291,6 +298,18 @@ function db(): PDO {
         id $auto,
         promotion_id INT NOT NULL,
         produit_ref VARCHAR(20) NOT NULL
+    )$tail");
+    // Surveillance des fournisseurs (admin seulement, jamais sur le site) : lien de chaque montre chez son
+    // fournisseur, et plus tard le résultat de la dernière vérification du script de nuit.
+    $pdo->exec("CREATE TABLE IF NOT EXISTS veille_montres (
+        id $auto,
+        produit_ref VARCHAR(20) NOT NULL UNIQUE,
+        lien VARCHAR(500) NULL,
+        verrou TINYINT NOT NULL DEFAULT 0,
+        verifie_le DATETIME NULL,
+        etat VARCHAR(20) NULL,
+        detail VARCHAR(255) NULL,
+        modifie_le DATETIME NULL
     )$tail");
     if (DB_DRIVER !== 'sqlite' && !reglage_brut($pdo, 'schema_theme_40')) {          // thème libre (40 caractères)
         $pdo->exec('ALTER TABLE coffrets MODIFY theme VARCHAR(40) NOT NULL');

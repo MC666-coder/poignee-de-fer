@@ -209,6 +209,7 @@ function admin_haut(string $titre, string $actif = ''): void {
     <a href="catalogue.php" class="<?= $actif === 'catalogue' ? 'on' : '' ?>">Catalogue</a>
     <a href="coffrets.php" class="<?= $actif === 'coffrets' ? 'on' : '' ?>">Coffrets</a>
     <a href="promotions.php" class="<?= $actif === 'promotions' ? 'on' : '' ?>">Promotions</a>
+    <a href="veille.php" class="<?= $actif === 'veille' ? 'on' : '' ?>">Fournisseurs</a>
     <a href="application.php" class="<?= $actif === 'application' ? 'on' : '' ?>">Application</a>
     <a href="whatsapp.php" class="<?= $actif === 'whatsapp' ? 'on' : '' ?>">WhatsApp</a>
     <?php if (est_principal($moi)): ?><a href="sauvegardes.php" class="<?= $actif === 'sauvegardes' ? 'on' : '' ?>">Sauvegardes</a><?php endif; ?>
