@@ -249,7 +249,7 @@ if (app) {
   let cat = init.catalogue;
   const $ = id => document.getElementById(id);
   const form = $("pform"), list = $("plist"), msg = $("fmsg");
-  let photo = null, styleEdit = null, filtreF = "", filtreM = "", cherche = "", nbAff = 20;
+  let photo = null, styleEdit = null, filtreF = "", filtreM = "", filtreO = "", cherche = "", nbAff = 20;
   // Recherche sans tenir compte des accents ni des majuscules
   const plat = t => String(t || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
   const COULEURS = init.couleurs;
@@ -278,14 +278,20 @@ if (app) {
     $("p-marque").innerHTML = `<option value="">Toutes les marques</option>`
       + (c.marques || []).filter(m => m.montres).map(m => `<option value="${m.id}" ${filtreM == m.id ? "selected" : ""}>${esc(m.nom)} (${m.montres})</option>`).join("")
       + (sansM ? `<option value="0" ${filtreM === "0" ? "selected" : ""}>Sans marque (${sansM})</option>` : "");
+    // Onglets : toutes les montres, ou seulement les épuisées (en ligne avec un stock à 0)
+    const epuisee = p => p.actif && p.stock <= 0;
+    $("o-toutes").textContent = c.produits.length;
+    $("o-epuisees").textContent = c.produits.filter(epuisee).length;
+    $("p-onglets").querySelectorAll("button").forEach(b => { const on = b.dataset.o === filtreO; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
     const mots = plat(cherche).split(/\s+/).filter(Boolean);
-    const tous = c.produits.filter(p => (filtreF === "" || String(p.fournisseur_id || 0) === filtreF)
+    const tous = c.produits.filter(p => (filtreO !== "epuisees" || epuisee(p))
+      && (filtreF === "" || String(p.fournisseur_id || 0) === filtreF)
       && (filtreM === "" || String(p.marque_id || 0) === filtreM)
       && mots.every(m => plat(`${p.nom} ${p.id} ${p.modele || ""} ${fournDe(p)?.nom || ""} ${marqueDe(p)?.nom || ""} ${p.cat_label}`).includes(m)));
     const vis = tous.slice(0, nbAff);
     $("p-plus").innerHTML = tous.length > nbAff
       ? `<button type="button" class="sbtn" id="p-plus-btn">Voir plus de montres</button><small>${nbAff} sur ${tous.length} montres affichées</small>` : "";
-    list.innerHTML = (tous.length ? "" : `<p class="lead" style="margin:6px 0">Aucune montre ne correspond à « ${esc(cherche)} ».</p>`) + vis.map(p => `
+    list.innerHTML = (tous.length ? "" : `<p class="lead" style="margin:6px 0">${filtreO === "epuisees" && !cherche && filtreF === "" && filtreM === "" ? "Aucune montre épuisée : tout est en stock." : `Aucune montre ne correspond${cherche ? ` à « ${esc(cherche)} »` : " à ces filtres"}.`}</p>`) + vis.map(p => `
       <div class="prow${p.actif ? "" : " off"}" data-ref="${esc(p.id)}">
         <div class="th">${PF.pic(p)}${pastille(fournDe(p))}</div>
         <div><b>${esc(p.nom)}${p.actif ? "" : '<span class="pill">Retirée</span>'}</b>
@@ -306,6 +312,10 @@ if (app) {
     filtreF = filtreF === b.dataset.f ? "" : b.dataset.f;
     nbAff = 20;
     afficherListe(cat);
+  });
+  $("p-onglets").addEventListener("click", ev => {
+    const b = ev.target.closest("button[data-o]"); if (!b) return;
+    filtreO = b.dataset.o; nbAff = 20; afficherListe(cat);
   });
   $("p-cherche").addEventListener("input", e => { cherche = e.target.value; nbAff = 20; afficherListe(cat); });
   $("p-marque").addEventListener("change", e => { filtreM = e.target.value; nbAff = 20; afficherListe(cat); });

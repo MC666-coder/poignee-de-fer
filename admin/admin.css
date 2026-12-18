@@ -459,3 +459,8 @@ details.panel>summary{cursor:pointer}
 .pr-tag.mq{background:rgba(127,119,221,.22);color:#c9c4ff}
 .pr-note{font-style:normal;font-size:12.5px;color:var(--soft)}
 @media (max-width:560px){.pr-modes{grid-template-columns:1fr}}
+.p-onglets{display:inline-flex;gap:2px;background:rgba(255,255,255,.04);border:1px solid var(--line);border-radius:12px;padding:3px;margin:0 0 12px}
+.p-onglets button{display:inline-flex;align-items:center;gap:7px;padding:7px 16px;border:0;border-radius:9px;background:transparent;color:var(--soft);font:500 13px Manrope,sans-serif;cursor:pointer}
+.p-onglets button.on{background:rgba(255,255,255,.1);color:var(--ivory);font-weight:600}
+.p-onglets em{font-style:normal;font-size:11px;font-weight:700;border-radius:6px;padding:1px 6px;background:rgba(255,255,255,.08);color:var(--soft)}
+.p-onglets button[data-o="epuisees"] em{background:rgba(231,120,110,.18);color:#f0a097}

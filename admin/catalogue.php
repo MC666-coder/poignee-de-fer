@@ -216,6 +216,10 @@ admin_haut('Catalogue', 'catalogue');
 <div class="panel">
   <div class="head" style="margin-bottom:10px"><h2 style="margin:0">Montres (<span id="pcount">0</span>)</h2>
     <a class="sbtn" href="catalogue_excel.php" download title="Toutes les montres, fournisseurs, prix d'achat, frais, marge, prix et stock : fabriqué à l'instant, donc toujours à jour">Télécharger le fichier Excel (.xlsx)</a></div>
+  <div class="p-onglets" id="p-onglets" role="tablist" aria-label="Afficher">
+    <button type="button" role="tab" class="on" data-o="" aria-selected="true">Toutes <em id="o-toutes">0</em></button>
+    <button type="button" role="tab" data-o="epuisees" aria-selected="false">Épuisées <em id="o-epuisees">0</em></button>
+  </div>
   <div class="fourn-legende" id="fourn-legende" aria-label="Fournisseurs : cliquez pour filtrer"></div>
   <div class="p-filtres">
     <input type="search" id="p-cherche" class="p-cherche" placeholder="Rechercher une montre : nom, référence, marque ou fournisseur" aria-label="Rechercher une montre" autocomplete="off">
