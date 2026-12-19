@@ -108,7 +108,7 @@ $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($prop
       <div class="vl-h"><span class="vl-hd"><?= e($date_fr($p['debut'])) ?></span>
         <span><?= (int)$p['lues'] ?> montre<?= $p['lues'] > 1 ? 's' : '' ?> lue<?= $p['lues'] > 1 ? 's' : '' ?></span>
         <span><?= (int)$p['changements'] ?> changement<?= $p['changements'] > 1 ? 's' : '' ?><?= $p['erreurs'] ? ' · ' . (int)$p['erreurs'] . ' problème' . ($p['erreurs'] > 1 ? 's' : '') : '' ?><?= $p['note'] ? ' · ' . e($p['note']) : '' ?></span>
-        <span class="vl-par"><?= $p['fin'] ? 'Terminé' : 'En cours' ?></span></div>
+        <span class="vl-par"><?= !$p['fin'] ? 'En cours' : (str_starts_with((string)$p['note'], 'Interrompu') ? 'Interrompu' : 'Terminé') ?></span></div>
     <?php endforeach; ?>
   </div>
 <?php endif; ?>
