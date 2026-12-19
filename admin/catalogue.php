@@ -21,17 +21,38 @@ function supprimer_photo(?string $img): void {
     if ($img && str_starts_with($img, DOSSIER_PHOTOS)) @unlink(__DIR__ . '/../' . $img);
 }
 
-// La photo est redessinée pixel par pixel (si GD est disponible) : tout code caché dedans disparaît,
-// et elle est réduite à 1200 px maximum pour que le site reste rapide sur mobile.
+// Format de toutes les photos de montres : carré 1200 × 1200, fond blanc, montre entière et centrée
+// (88 % de la hauteur, 80 % de la largeur au plus). Le fond blanc ou transparent autour de la montre est
+// d'abord retiré, puis une marge identique est remise : toutes les cartes de la collection ont le même cadrage.
+// Une photo sans fond blanc (mise en scène, fond coloré) est simplement posée en entier dans le carré.
+function photo_carree(GdImage $src): GdImage {
+    $w = imagesx($src); $h = imagesy($src);
+    $fond = fn(int $p) => (($p >> 24) & 127) > 100 || ((($p >> 16) & 255) > 242 && (($p >> 8) & 255) > 242 && ($p & 255) > 242);
+    $pas = max(1, (int)(max($w, $h) / 400));   // grande photo : on regarde un pixel sur quelques-uns, c'est assez précis
+    $x0 = $w; $x1 = -1; $y0 = $h; $y1 = -1;
+    for ($y = 0; $y < $h; $y += $pas) for ($x = 0; $x < $w; $x += $pas)
+        if (!$fond(imagecolorat($src, $x, $y))) { $x0 = min($x0, $x); $x1 = max($x1, $x); $y0 = min($y0, $y); $y1 = max($y1, $y); }
+    if ($x1 < $x0) { $x0 = 0; $y0 = 0; $x1 = $w - 1; $y1 = $h - 1; }   // photo toute blanche : on garde tout
+    $x1 = min($w - 1, $x1 + $pas); $y1 = min($h - 1, $y1 + $pas);
+    $cw = $x1 - $x0 + 1; $ch = $y1 - $y0 + 1;
+    $C = 1200; $k = min(0.88 * $C / $ch, 0.80 * $C / $cw);
+    $nw = max(1, (int)round($cw * $k)); $nh = max(1, (int)round($ch * $k));
+    $img = imagecreatetruecolor($C, $C);
+    imagefill($img, 0, 0, imagecolorallocate($img, 255, 255, 255));
+    imagealphablending($img, true);   // transparence de la photo d'origine -> blanc
+    // ordre : destination x, y · source x, y · taille dans la destination · taille dans la source
+    imagecopyresampled($img, $src, (int)(($C - $nw) / 2), (int)(($C - $nh) / 2), $x0, $y0, $nw, $nh, $cw, $ch);
+    return $img;
+}
+
+// La photo est redessinée pixel par pixel (si GD est disponible) : tout code caché dedans disparaît.
+// Elle est mise au format carré ci-dessus, assez léger pour que le site reste rapide sur mobile.
 function enregistrer_photo(string $tmp, string $dest, int $type): bool {
     if (!is_uploaded_file($tmp)) return false;
     if (!function_exists('imagecreatefromstring')) return move_uploaded_file($tmp, $dest);
     $src = @imagecreatefromstring((string)file_get_contents($tmp));
     if (!$src) return false;
-    $w = imagesx($src); $h = imagesy($src); $k = min(1, 1200 / max($w, $h));
-    $img = imagecreatetruecolor(max(1, (int)($w * $k)), max(1, (int)($h * $k)));
-    imagealphablending($img, false); imagesavealpha($img, true);
-    imagecopyresampled($img, $src, 0, 0, 0, 0, imagesx($img), imagesy($img), $w, $h);
+    $img = photo_carree($src);
     $ok = match ($type) {
         IMAGETYPE_PNG => imagepng($img, $dest, 7),
         IMAGETYPE_WEBP => function_exists('imagewebp') ? imagewebp($img, $dest, 85) : false,
@@ -45,6 +66,8 @@ function enregistrer_photo(string $tmp, string $dest, int $type): bool {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     header('Content-Type: application/json; charset=utf-8');
     $repondre = fn(array $d) => exit(json_encode($d, JSON_UNESCAPED_UNICODE));
+    // Envoi plus gros que la limite du serveur (post_max_size) : PHP vide tout le formulaire
+    if (!$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) $repondre(['err' => ['La photo est trop lourde pour le serveur (' . ini_get('post_max_size') . ' maximum). Choisissez une photo plus légère.']]);
     if (!csrf_ok()) $repondre(['err' => ['La page a expiré. Rechargez-la.']]);
     $p = trouver((string)($_POST['ref'] ?? ''));
 
@@ -97,7 +120,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$err && $f && $f['error'] !== UPLOAD_ERR_NO_FILE) {
         $types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_WEBP => 'webp'];
         $info = $f['error'] === UPLOAD_ERR_OK ? @getimagesize($f['tmp_name']) : false;
-        if (!$info || !isset($types[$info[2]])) $err[] = 'La photo doit être une image JPG, PNG ou WEBP.';
+        if (in_array($f['error'], [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) $err[] = 'La photo est trop lourde pour le serveur (' . ini_get('upload_max_filesize') . ' maximum). Choisissez une photo plus légère.';
+        elseif ($f['error'] !== UPLOAD_ERR_OK) $err[] = "La photo n'a pas été reçue en entier (code {$f['error']}). Réessayez.";
+        elseif (!$info || !isset($types[$info[2]])) $err[] = 'La photo doit être une image JPG, PNG ou WEBP.';
         elseif ($f['size'] > 8 * 1024 * 1024) $err[] = 'La photo est trop lourde (8 Mo maximum).';
         else {
             $dir = __DIR__ . '/../' . DOSSIER_PHOTOS;

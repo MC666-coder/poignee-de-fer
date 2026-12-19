@@ -19,7 +19,11 @@ async function api(action, data = null, url = "api.php") {
   }
   const r = await fetch(url, opt);
   if (r.status === 401) { location.href = "connexion.php"; throw new Error("session"); }
-  return r.json();
+  // Le serveur peut répondre autre chose que du JSON (pare-feu de l'hébergeur, fichier trop lourd, erreur PHP) :
+  // on garde le code HTTP pour afficher un message clair au lieu de ne rien faire
+  const texte = await r.text();
+  try { return JSON.parse(texte); }
+  catch (_) { const e = new Error("reponse"); e.status = r.status; throw e; }
 }
 
 function toast(msg, type = "") {
@@ -525,6 +529,14 @@ if (app) {
         remplir(null);
         list.querySelector(`.prow[data-ref="${r.ref}"]`)?.classList.add("flash");
       }
+    } catch (e) {
+      if (e.message === "session") return;
+      const s = e.status;
+      msg.className = "vmsg err";
+      msg.textContent = s === 413 ? "La photo est trop lourde pour le serveur. Essayez une photo plus légère (moins de 2 Mo)."
+        : s === 403 || s === 406 || s === 429 || s === 503 ? `Le serveur de l'hébergeur a bloqué l'envoi (code ${s}) : trop d'envois rapprochés. Attendez 5 à 10 minutes, puis réessayez. La montre n'a pas été enregistrée.`
+        : s ? `Le serveur a refusé l'enregistrement (code ${s}). La montre n'a pas été enregistrée : réessayez dans quelques minutes.`
+        : "La connexion a été coupée pendant l'envoi. La montre n'a peut-être pas été enregistrée : vérifiez la liste avant de recommencer.";
     } finally { btn.disabled = false; if (btn.textContent === "Enregistrement…") btn.textContent = txt; }
   });
 
