@@ -96,6 +96,7 @@ $o = (string)($_GET['o'] ?? '');
 if (!isset($onglets[$o])) { $o = 'liens'; foreach (['prix', 'stock', 'verifier'] as $k) if ($nb[$k]) { $o = $k; break; } }
 $dernier = db()->query("SELECT * FROM veille_passages WHERE note IS NULL OR note NOT LIKE 'Essai%' ORDER BY id DESC LIMIT 1")->fetch()
         ?: db()->query('SELECT * FROM veille_passages ORDER BY id DESC LIMIT 1')->fetch();
+$lancement = explode(' | ', (string)reglage('veille_lancement'), 2);   // dernier lancement de la tâche Cron : « date | durée | message »
 $enCours = $dernier && !$dernier['fin'];   // passage de nuit pas encore fini (il avance par petits lancements)
 $actif = $dernier && strtotime($dernier['fin'] ?: $dernier['debut']) > time() - 36 * 3600;
 $date_fr = fn(?string $d) => $d ? date('d/m à H\hi', strtotime($d)) : '';
@@ -107,7 +108,7 @@ admin_haut('Fournisseurs à vérifier', 'veille');
 <div class="vl">
   <div class="vl-top">
     <div><h1 class="t">Fournisseurs à vérifier</h1><p class="lead" style="margin:0">Chaque nuit, le script compare ton catalogue avec les sites des fournisseurs. Il ne change rien tout seul : tu décides ici.</p></div>
-    <div class="vl-live"><span class="vl-dot<?= $actif ? '' : ' off' ?>"></span><div><?php if ($dernier): ?><b><?= $enCours ? 'Passage en cours depuis le ' . e($date_fr($dernier['debut'])) : 'Dernier passage : ' . e($date_fr($dernier['fin'])) ?></b><br><?= (int)$dernier['lues'] ?> montre<?= $dernier['lues'] > 1 ? 's' : '' ?> lue<?= $dernier['lues'] > 1 ? 's' : '' ?><?= $dernier['note'] ? ' · ' . e($dernier['note']) : '' ?><?php else: ?><b>Script pas encore lancé</b><br>Aucun passage pour l'instant<?php endif; ?></div></div>
+    <div class="vl-live"><span class="vl-dot<?= $actif ? '' : ' off' ?>"></span><div><?php if ($dernier): ?><b><?= $enCours ? 'Passage en cours depuis le ' . e($date_fr($dernier['debut'])) : 'Dernier passage : ' . e($date_fr($dernier['fin'])) ?></b><br><?= (int)$dernier['lues'] ?> montre<?= $dernier['lues'] > 1 ? 's' : '' ?> lue<?= $dernier['lues'] > 1 ? 's' : '' ?><?= $dernier['note'] ? ' · ' . e($dernier['note']) : '' ?><?php else: ?><b>Script pas encore lancé</b><br>Aucun passage pour l'instant<?php endif; ?><?php if ($lancement[0] !== ''): ?><br><small>Dernier lancement de la tâche : <?= e($date_fr($lancement[0])) ?> · <?= e($lancement[1] ?? '') ?></small><?php endif; ?></div></div>
   </div>
 
   <?php if ($flash): ?><div class="msg <?= $flash[0] ?>"><?= e($flash[1]) ?></div><?php endif; ?>

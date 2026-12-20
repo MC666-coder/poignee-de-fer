@@ -24,7 +24,7 @@ require_once __DIR__ . '/../inc/veille.php';
 set_time_limit(0);
 
 const VEILLE_DUREE_LANCEMENT = 60;      // secondes de travail par lancement (une lecture en cours peut déborder de 35 s)
-const VEILLE_NUIT = 12 * 3600;          // un passage commencé il y a moins de 12 h est celui de cette nuit
+const VEILLE_NUIT = 7 * 3600;           // un passage commencé il y a moins de 7 h est celui en cours (au-delà : nouveau passage, même en journée pour un essai)
 const VEILLE_NUIT_MAX = 6.5 * 3600;     // au-delà de 6 h 30, on clôt la nuit même s'il reste des montres (reprises la nuit suivante)
 
 $opt = getopt('', ['limite:', 'fournisseur:', 'ref:', 'duree:', 'sans-pause', 'sans-notif', 'essai-notif']);
@@ -44,7 +44,18 @@ $essai = isset($opt['limite']) || !empty($opt['fournisseur']) || !empty($opt['re
 $limite = isset($opt['limite']) ? max(1, (int)$opt['limite']) : null;
 $duree = isset($opt['duree']) ? max(10, (int)$opt['duree']) : ($essai ? PHP_INT_MAX : VEILLE_DUREE_LANCEMENT);
 $t0 = time();
-$dire = fn(string $t) => print(date('H:i:s') . "  $t\n");
+$dire = function (string $t) { $GLOBALS['veille_derniere_ligne'] = $t; print(date('H:i:s') . "  $t\n"); };
+
+// Trace du dernier lancement (affichée dans Admin → Fournisseurs) : prouve que la tâche Cron tourne, et dit comment elle s'est arrêtée
+$GLOBALS['veille_derniere_ligne'] = 'Démarré';
+reglage('veille_lancement', now() . ' | Démarré');
+register_shutdown_function(function () use ($t0) {
+    $err = error_get_last();
+    $msg = ($err && in_array($err['type'], [E_ERROR, E_PARSE, E_CORE_ERROR, E_COMPILE_ERROR], true))
+        ? 'Erreur : ' . $err['message'] . ' (ligne ' . $err['line'] . ')'
+        : $GLOBALS['veille_derniere_ligne'];
+    try { reglage('veille_lancement', now() . ' | ' . (time() - $t0) . ' s | ' . mb_substr($msg, 0, 300)); } catch (Throwable $e) {}
+});
 
 // Un seul lancement à la fois (si le précédent n'est pas fini, on ne relance pas)
 $verrou = fopen(sys_get_temp_dir() . '/poignee_veille.lock', 'c');
