@@ -1,7 +1,8 @@
 <?php
 // ============================================================
 //  SCRIPT DE NUIT : vérification des montres chez leurs fournisseurs (sans IA)
-//  Lancé par la tâche Cron de LWS toutes les 5 minutes, de minuit à 7 h :  php /htdocs/cron/veille_fournisseurs.php
+//  Lancé par la tâche Cron de LWS toutes les 5 minutes, toute la journée :  php /htdocs/cron/veille_fournisseurs.php
+//  De 0 h à 6 h 59 : vérification. De 7 h à 23 h 59 : seulement les notifications (bilan, rappels, alertes).
 //  Chaque lancement travaille environ 1 minute, puis s'arrête : LWS coupe les tâches trop longues.
 //  Le lancement suivant reprend où le précédent s'est arrêté. Toute la nuit compte pour un seul « passage ».
 //  Il lit le prix et la disponibilité de chaque montre qui a un lien, et note ce qu'il voit.
@@ -61,6 +62,10 @@ register_shutdown_function(function () use ($t0) {
 $verrou = fopen(sys_get_temp_dir() . '/poignee_veille.lock', 'c');
 if (!$verrou || !flock($verrou, LOCK_EX | LOCK_NB)) { $dire('Un lancement est déjà en cours : arrêt.'); exit(0); }
 
+// La vérification ne se fait que la nuit, de 0 h à 6 h 59 (pas de clients sur le site). Le reste du temps, la tâche Cron
+// ne sert qu'aux notifications : bilan à 7 h, rappels de 8 h à 20 h, alertes à 21 h et 22 h (voir veille_notifs_journee).
+if (!$essai && (int)date('G') >= VEILLE_HEURE_BILAN) { $dire(veille_notifs_journee()); exit(0); }
+
 // ---------- Le passage : celui de cette nuit (repris), ou un nouveau ----------
 $nuit = null;
 if (!$essai) {
@@ -80,11 +85,12 @@ if (!$nuit) {
     $id = (int)db()->lastInsertId();
     $nuit = db()->query('SELECT * FROM veille_passages WHERE id = ' . $id)->fetch();
     // ce qui attendait déjà avant le passage : pour ne notifier que ce qui est nouveau
-    $etat = ['passage' => $id, 'cles' => veille_cles_propositions(veille_propositions()), 'bloques' => [], 'notes' => []];
+    $etat = ['passage' => $id, 'cles' => veille_cles_propositions(veille_propositions()), 'bloques' => [], 'notes' => [], 'reessais' => []];
     if (!$essai) reglage('veille_nuit', json_encode($etat));
     $dire($essai ? "Passage d'essai n° $id." : "Nouveau passage de nuit n° $id.");
 } else {
-    if (($etat['passage'] ?? null) !== (int)$nuit['id']) $etat = ['passage' => (int)$nuit['id'], 'cles' => [], 'bloques' => [], 'notes' => []];
+    if (($etat['passage'] ?? null) !== (int)$nuit['id']) $etat = ['passage' => (int)$nuit['id'], 'cles' => [], 'bloques' => [], 'notes' => [], 'reessais' => []];
+    $etat['reessais'] ??= [];   // montres déjà relues une fois après un raté passager (état d'avant cette version : vide)
     $dire("Suite du passage de nuit n° {$nuit['id']} (commencé le {$nuit['debut']}, {$nuit['lues']} montre(s) lue(s)).");
 }
 $passage = (int)$nuit['id'];
@@ -136,6 +142,13 @@ foreach ($parFourn as $fourn => $montres) {
         if ($attente) sleep($attente);
         $r = veille_lire_montre($m, $reg);
         $dernier = time();
+        // raté passager (page coupée, site qui ne répond pas…) : pas compté comme lu, relu une fois au prochain lancement
+        if (!$essai && veille_erreur_passagere($r) && !in_array($m['ref'], $etat['reessais'], true)) {
+            $etat['reessais'][] = $m['ref'];
+            $resteDuTravail = true;
+            $dire(sprintf('  %-9s %-11s %s Nouvel essai au prochain lancement.', $m['ref'], 'raté', $r['detail']));
+            continue;
+        }
         $chg = veille_enregistrer_lecture($m['ref'], $m, $r);
         if ($r['etat'] === 'bloque') {
             $majPassage->execute([0, $chg, 1, $passage]);
@@ -171,9 +184,10 @@ $lues = (int)db()->query('SELECT lues FROM veille_passages WHERE id = ' . $passa
 $regles = veille_appliquer_ruptures($lus, $lues);
 if ($regles) { $noter($regles); $dire($regles . '.'); }
 
-// Notifications : nouveautés à valider, et rappel des liens manquants tous les 2 jours
-veille_notifier_passage($etat['cles'], $regles);
-if ($r = veille_rappel_liens()) $dire(ucfirst($r) . '.');
+// Notifications : la nuit, le bilan est gardé pour 7 h (avec le rappel des liens manquants) ; un essai prévient tout de suite
+veille_notifier_passage($etat['cles'], $regles, !$essai);
+if ($essai && ($r = veille_rappel_liens())) $dire(ucfirst($r) . '.');
+if (!$essai) $dire('Bilan gardé pour la notification de ' . VEILLE_HEURE_BILAN . ' h.');
 
 $note = implode(' · ', array_merge($essai ? ['Essai'] : [], $etat['notes']));
 db()->prepare('UPDATE veille_passages SET fin = ?, note = ? WHERE id = ?')->execute([now(), mb_substr($note, 0, 255) ?: null, $passage]);

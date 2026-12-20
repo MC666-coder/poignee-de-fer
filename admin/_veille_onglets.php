@@ -14,6 +14,14 @@ $carte = function (array $m, string $centre, string $boutons) use ($o): string {
 $bouton = fn(string $ref, string $action, string $texte, string $classe = '') =>
     '<form method="post">' . csrf_field() . '<input type="hidden" name="ref" value="' . e($ref) . '"><input type="hidden" name="o" value="' . e($o) . '">'
     . '<button class="sbtn ' . $classe . '" type="submit" name="action" value="' . $action . '">' . $texte . '</button></form>';
+// Lignes « Achat ancien → nouveau » et « Vente ancien → nouveau » (onglets Prix et À vérifier)
+$lignesPrix = function (array $m) use ($eur, $fcfa): string {
+    if ($m['prix_fourn'] === null || $m['prix_achat'] === null) return '';
+    $ecart = (float)$m['prix_fourn'] - (float)$m['prix_achat'];
+    if (abs($ecart) < 0.01) return '<div class="vl-ligne"><span>Achat</span><b>' . $eur($m['prix_fourn']) . '</b><small>inchangé</small></div>';
+    return '<div class="vl-ligne"><span>Achat</span><s>' . $eur($m['prix_achat']) . '</s><i>→</i><b>' . $eur($m['prix_fourn']) . '</b><em class="' . ($ecart < 0 ? 'bas' : 'haut') . '">' . ($ecart > 0 ? '+' : '−') . $eur(abs($ecart)) . '</em></div>'
+        . '<div class="vl-ligne"><span>Vente</span><s>' . $fcfa($m['prix']) . '</s><i>→</i><b>' . $fcfa(prix_site_fcfa((float)$m['prix_fourn'])) . '</b><small>avec la formule</small></div>';
+};
 $lu = fn(array $m) => '<small class="vl-quand">Lu le ' . e($date_fr($m['verifie_le'])) . '</small>';
 $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($props['lues'] ? "Le script a déjà lu {$props['lues']} montre" . ($props['lues'] > 1 ? 's' : '') . '.' : "Le script n'a encore lu aucune montre.") . '</span></div>';
 ?>
@@ -23,10 +31,7 @@ $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($prop
   <div class="vl-list">
   <?php if (!$props['prix']) echo $vide('Aucun prix à valider.');
   foreach ($props['prix'] as $m):
-      $ecart = (float)$m['prix_fourn'] - (float)$m['prix_achat'];
-      $vente = prix_site_fcfa((float)$m['prix_fourn']);
-      $centre = '<div class="vl-ligne"><span>Achat</span><s>' . $eur($m['prix_achat']) . '</s><i>→</i><b>' . $eur($m['prix_fourn']) . '</b><em class="' . ($ecart < 0 ? 'bas' : 'haut') . '">' . ($ecart > 0 ? '+' : '−') . $eur(abs($ecart)) . '</em></div>'
-              . '<div class="vl-ligne"><span>Vente</span><s>' . $fcfa($m['prix']) . '</s><i>→</i><b>' . $fcfa($vente) . '</b><small>avec la formule</small></div>' . $lu($m);
+      $centre = $lignesPrix($m) . $lu($m);
       echo $carte($m, $centre, $bouton($m['ref'], 'prix_appliquer', 'Appliquer', 'gold') . $bouton($m['ref'], 'prix_garder', 'Garder', 'ghost'));
   endforeach; ?>
   </div>
@@ -66,7 +71,7 @@ $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($prop
   foreach ($props['verifier'] as $m):
       $raison = $m['raison'] ?? $m['detail'];
       $centre = '<div class="vl-ligne"><b class="ko">' . e(['introuvable' => 'Page introuvable', 'erreur' => 'Lecture impossible'][$m['etat']] ?? 'À vérifier') . '</b></div>'
-              . '<div class="vl-raison">' . e($raison) . '</div>' . $lu($m);
+              . '<div class="vl-raison">' . e($raison) . '</div>' . $lignesPrix($m) . $lu($m);
       $btn = isset($m['raison']) ? $bouton($m['ref'], 'prix_appliquer', 'Appliquer quand même', 'gold') : '';
       if ($m['etat'] === 'introuvable' && (int)$m['introuvable_nuits'] >= VEILLE_INTROUVABLE_NUITS) {
           $centre .= '<div class="vl-raison">Introuvable ' . (int)$m['introuvable_nuits'] . ' fois de suite : la montre n\'est sans doute plus vendue. Tu peux la retirer du site (c\'est toi qui décides).</div>';

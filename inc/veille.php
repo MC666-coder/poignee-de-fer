@@ -69,7 +69,7 @@ function reglage_lecture(string $fournisseur): array {
 
 const VEILLE_AGENT = 'PoigneeDeFer-veille/1.0 (verification prix et stock revendeur; +https://poigneedefer.fr)';
 
-// Télécharge une page. Renvoie [code HTTP, contenu].
+// Télécharge une page. Renvoie [code HTTP, contenu, raison de l'échec en clair ('' si tout est arrivé)].
 function veille_telecharger(string $url): array {
     $ch = curl_init($url);
     curl_setopt_array($ch, [
@@ -80,8 +80,21 @@ function veille_telecharger(string $url): array {
     ]);
     $corps = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+    $errno = curl_errno($ch);
     curl_close($ch);
-    return [$code, is_string($corps) ? substr($corps, 0, 3_000_000) : ''];
+    $raison = match (true) {
+        $errno === 0 => '',
+        $errno === CURLE_OPERATION_TIMEDOUT => $code ? 'page coupée pendant le téléchargement (plus de 25 s)' : 'le site ne répond pas (plus de 10 s)',
+        in_array($errno, [CURLE_COULDNT_RESOLVE_HOST, CURLE_COULDNT_CONNECT], true) => 'site injoignable',
+        in_array($errno, [CURLE_RECV_ERROR, CURLE_PARTIAL_FILE, CURLE_GOT_NOTHING], true) => 'connexion coupée pendant le téléchargement',
+        default => 'erreur de téléchargement (code cURL ' . $errno . ')',
+    };
+    return [$code, is_string($corps) && $errno === 0 ? substr($corps, 0, 3_000_000) : '', $raison];
+}
+
+// Erreur passagère (raté du site ou du réseau) : la montre est relue une fois plus tard dans la même nuit
+function veille_erreur_passagere(array $r): bool {
+    return $r['etat'] === 'erreur' && !empty($r['passagere']);
 }
 
 // « Disponible » d'après le texte schema.org (InStock, LimitedAvailability…). null = on ne sait pas.
@@ -132,11 +145,14 @@ function veille_code_present(string $page, ?string $modele): ?bool {
 // etat : ok | rupture | prix | introuvable | a_verifier | bloque | erreur
 function veille_lire_montre(array $m, array $reglage): array {
     $url = $reglage['mode'] === 'shopify' ? rtrim($m['lien'], '/') . '.js' : $m['lien'];
-    [$code, $corps] = veille_telecharger($url);
-    $r = ['http' => $code, 'prix' => null, 'dispo' => null, 'etat' => 'erreur', 'detail' => ''];
+    [$code, $corps, $raison] = veille_telecharger($url);
+    $r = ['http' => $code, 'prix' => null, 'dispo' => null, 'etat' => 'erreur', 'detail' => '', 'passagere' => false];
     if (in_array($code, [403, 406, 429, 503], true)) return ['etat' => 'bloque', 'detail' => "Le site a refusé la lecture (code $code)."] + $r;
     if (in_array($code, [404, 410], true)) return ['etat' => 'introuvable', 'detail' => "La page de la montre n'existe plus chez le fournisseur (code $code)."] + $r;
-    if ($code !== 200 || $corps === '') return ['detail' => $code ? "Réponse inattendue du site (code $code)." : 'Site injoignable.'] + $r;
+    if ($raison !== '') return ['detail' => ucfirst($raison) . '.', 'passagere' => true] + $r;
+    if (in_array($code, [500, 502, 504], true)) return ['detail' => "Le site du fournisseur a eu une panne passagère (code $code).", 'passagere' => true] + $r;
+    if ($code !== 200) return ['detail' => "Réponse inattendue du site (code $code)."] + $r;
+    if ($corps === '') return ['detail' => 'Le site a renvoyé une page vide.', 'passagere' => true] + $r;
 
     $lu = $reglage['mode'] === 'shopify' ? veille_lire_shopify($corps) : veille_lire_jsonld($corps);
     $r['prix'] = $lu['prix']; $r['dispo'] = $lu['dispo'];
@@ -351,25 +367,81 @@ function veille_cles_propositions(array $p): array {
     return $k;
 }
 
-// Après le passage de nuit : prévenir s'il y a du nouveau à valider
-function veille_notifier_passage(array $clesAvant, ?string $regles): void {
+// Ce qui reste à traiter dans les onglets Prix, Stock et À vérifier
+function veille_a_traiter(?array $p = null): array {
+    $p ??= veille_propositions();
+    $n = ['prix' => count($p['prix']), 'stock' => count($p['stock']), 'verifier' => count($p['verifier'])];
+    return $n + ['total' => array_sum($n), 'onglet' => $n['prix'] ? 'prix' : ($n['stock'] ? 'stock' : 'verifier')];
+}
+// « 4 prix à changer · 7 stocks à revoir · 31 à vérifier » (les trois chiffres, même à 0)
+function veille_texte_a_traiter(array $n): string {
+    return $n['prix'] . ' prix à changer · ' . $n['stock'] . ' stock' . ($n['stock'] > 1 ? 's' : '') . ' à revoir · ' . $n['verifier'] . ' à vérifier';
+}
+
+// Après le passage : y a-t-il du nouveau à valider ? La nuit, le bilan est gardé pour 7 h (personne ne valide à 2 h du matin) ;
+// pour un essai à la main, il part tout de suite.
+function veille_notifier_passage(array $clesAvant, ?string $regles, bool $pourLeMatin = false): void {
     $p = veille_propositions();
     $nouvelles = array_diff(veille_cles_propositions($p), $clesAvant);
     $auto = $regles && (str_contains($regles, 'appliquée') || str_starts_with($regles, 'Garde-fou'));
-    if (!$nouvelles && !$auto) return;
-    $n = ['prix' => count($p['prix']), 'stock' => count($p['stock']), 'verifier' => count($p['verifier'])];
-    $morceaux = array_filter([
-        $n['prix'] ? $n['prix'] . ' prix à valider' : null,
-        $n['stock'] ? $n['stock'] . ' stock' . ($n['stock'] > 1 ? 's' : '') . ' à mettre à jour' : null,
-        $n['verifier'] ? $n['verifier'] . ' à vérifier' : null,
-        $auto ? $regles : null,
-    ]);
+    if (!$nouvelles && !$auto) { if ($pourLeMatin) reglage('veille_bilan', '{}'); return; }
     // le lien ouvre l'onglet de la première nouveauté (prix, puis stock, puis à vérifier)
     $onglets = array_map(fn($k) => explode(':', $k)[0], $nouvelles);
     $premier = in_array('prix', $onglets, true) ? 'prix' : (in_array('stock', $onglets, true) || $auto ? 'stock' : 'verifier');
     $nb = count($nouvelles);
     $titre = $nb ? "Fournisseurs : $nb nouveauté" . ($nb > 1 ? 's' : '') . ' à valider' : 'Fournisseurs : ' . lcfirst($regles);
-    veille_notifier($titre, implode(' · ', $morceaux), 'veille.php?o=' . $premier, 'pf-fournisseurs');
+    $bilan = ['titre' => $titre, 'onglet' => $premier, 'regles' => $auto ? $regles : null];
+    if ($pourLeMatin) { reglage('veille_bilan', json_encode($bilan)); return; }
+    veille_envoyer_bilan($bilan, $p);
+}
+function veille_envoyer_bilan(array $bilan, ?array $p = null): bool {
+    $n = veille_a_traiter($p);
+    if (!$n['total'] && !$bilan['regles']) return false;   // tout a déjà été traité : rien à annoncer
+    $corps = 'Vérification de la nuit terminée · ' . veille_texte_a_traiter($n) . ($bilan['regles'] ? ' · ' . $bilan['regles'] : '');
+    veille_notifier($bilan['titre'], $corps, 'veille.php?o=' . $bilan['onglet'], 'pf-fournisseurs');
+    return true;
+}
+
+// ============================================================
+//  NOTIFICATIONS DE LA JOURNÉE (heure de Libreville), une fois par heure au plus :
+//    7 h       : bilan de la nuit (+ rappel des liens manquants tous les 2 jours)
+//    8 h–20 h  : rappel « pas encore tout traité », s'il reste quelque chose
+//    21 h      : alerte « prochaine vérification dans 3 h »
+//    22 h      : dernière alerte « prochaine vérification dans 2 h » (avant les heures calmes de 23 h, où rien ne sonne)
+//    23 h–6 h  : rien (heures calmes ; la nuit, on vérifie)
+//  Toutes ont la même étiquette : chaque notification remplace la précédente sur le téléphone.
+// ============================================================
+const VEILLE_HEURE_BILAN = 7;
+const VEILLE_HEURES_RAPPEL = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+const VEILLE_HEURES_ALERTE = [21 => 3, 22 => 2];   // heure => heures restantes avant la vérification de minuit
+
+function veille_notifs_journee(?int $maintenant = null): string {
+    $t = $maintenant ?? time();
+    $h = (int)date('G', $t);
+    $creneau = date('Y-m-d H', $t);
+    if (reglage('veille_notif_creneau') === $creneau) return "Notification de {$h} h déjà faite : rien à faire.";
+    $faire = $h === VEILLE_HEURE_BILAN || in_array($h, VEILLE_HEURES_RAPPEL, true) || isset(VEILLE_HEURES_ALERTE[$h]);
+    if (!$faire) return "Rien à envoyer à {$h} h.";
+    reglage('veille_notif_creneau', $creneau);   // noté avant l'envoi : jamais deux fois dans la même heure
+
+    if ($h === VEILLE_HEURE_BILAN) {
+        $msg = [];
+        $bilan = json_decode(reglage('veille_bilan') ?? '', true);
+        reglage('veille_bilan', '{}');
+        $msg[] = !empty($bilan['titre']) && veille_envoyer_bilan($bilan) ? 'Bilan de la nuit envoyé.' : 'Pas de bilan à envoyer (rien de nouveau cette nuit, ou déjà traité).';
+        if ($r = veille_rappel_liens()) $msg[] = ucfirst($r) . '.';
+        return implode(' ', $msg);
+    }
+    $n = veille_a_traiter();
+    if (!$n['total']) return "Tout est traité : pas de notification à {$h} h.";
+    $lien = 'veille.php?o=' . $n['onglet'];
+    if (isset(VEILLE_HEURES_ALERTE[$h])) {
+        $reste = VEILLE_HEURES_ALERTE[$h];
+        veille_notifier("Attention : prochaine vérification dans $reste h", 'Faites-les avant minuit : ' . veille_texte_a_traiter($n), $lien, 'pf-fournisseurs');
+        return "Alerte de {$h} h envoyée ({$n['total']} à traiter).";
+    }
+    veille_notifier('Fournisseurs : pas encore tout traité', $n['total'] . ' changement' . ($n['total'] > 1 ? 's' : '') . ' à faire sur vos montres : ' . veille_texte_a_traiter($n), $lien, 'pf-fournisseurs');
+    return "Rappel de {$h} h envoyé ({$n['total']} à traiter).";
 }
 
 // Rappel tous les 2 jours tant que des montres en vente n'ont pas leur lien (les épuisées ne comptent pas)

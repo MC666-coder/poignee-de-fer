@@ -43,7 +43,7 @@ admin_haut('Application', 'application');
       <h3>Ce que je veux recevoir</h3>
       <label class="sw"><input type="checkbox" id="p-commandes" checked><span><b>Commandes</b><small>validée, expédiée, terminée, annulée…</small></span></label>
       <label class="sw"><input type="checkbox" id="p-catalogue" checked><span><b>Catalogue</b><small>montre ajoutée, modifiée, retirée…</small></span></label>
-      <label class="sw"><input type="checkbox" id="p-fournisseurs" checked><span><b>Fournisseurs</b><small>prix et stocks à valider, rappel des liens manquants</small></span></label>
+      <label class="sw"><input type="checkbox" id="p-fournisseurs" checked><span><b>Fournisseurs</b><small>prix et stocks à valider, rappels toutes les heures, alertes avant la vérification, liens manquants</small></span></label>
       <label class="sw"><input type="checkbox" checked disabled><span><b>Sécurité</b><small>connexion à ton compte, export des clients, mot de passe : toujours actif</small></span></label>
       <label class="sw"><input type="checkbox" id="p-calme" checked><span><b>Heures calmes (23 h – 7 h)</b><small>les notifications arrivent sans son ni vibration, sauf la sécurité</small></span></label>
     </div>
