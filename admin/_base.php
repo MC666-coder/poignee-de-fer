@@ -206,6 +206,7 @@ function admin_haut(string $titre, string $actif = ''): void {
   <nav>
     <?php if ($config): ?><a href="configuration.php" class="<?= $actif === 'config' ? 'on' : '' ?>">Configuration <span class="dot"></span></a><?php endif; ?>
     <a href="index.php" class="<?= $actif === 'bord' ? 'on' : '' ?>">Tableau de bord</a>
+    <a href="visites.php" class="<?= $actif === 'visites' ? 'on' : '' ?>">Visites</a>
     <a href="catalogue.php" class="<?= $actif === 'catalogue' ? 'on' : '' ?>">Catalogue</a>
     <a href="coffrets.php" class="<?= $actif === 'coffrets' ? 'on' : '' ?>">Coffrets</a>
     <a href="promotions.php" class="<?= $actif === 'promotions' ? 'on' : '' ?>">Promotions</a>

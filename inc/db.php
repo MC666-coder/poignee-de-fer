@@ -339,6 +339,25 @@ function db(): PDO {
         erreurs INT NOT NULL DEFAULT 0,
         note VARCHAR(255) NULL
     )$tail");
+    // Visites du site : des nombres, jamais d'adresse IP. empreinte et refs sont effacées le lendemain (voir inc/visites.php)
+    $pdo->exec("CREATE TABLE IF NOT EXISTS visites (
+        id $auto,
+        jour DATE NOT NULL,
+        empreinte CHAR(64) NULL,
+        origine VARCHAR(12) NOT NULL DEFAULT 'direct',
+        mobile TINYINT NOT NULL DEFAULT 0,
+        a_vu TINYINT NOT NULL DEFAULT 0,
+        a_choisi TINYINT NOT NULL DEFAULT 0,
+        refs TEXT NULL,
+        UNIQUE (jour, empreinte)
+    )$tail");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS visites_montres (
+        jour DATE NOT NULL,
+        ref VARCHAR(20) NOT NULL,
+        vues INT NOT NULL DEFAULT 0,
+        choix INT NOT NULL DEFAULT 0,
+        PRIMARY KEY (jour, ref)
+    )$tail");
     if (DB_DRIVER !== 'sqlite' && !reglage_brut($pdo, 'schema_theme_40')) {          // thème libre (40 caractères)
         $pdo->exec('ALTER TABLE coffrets MODIFY theme VARCHAR(40) NOT NULL');
         $pdo->prepare('INSERT INTO reglages (cle, valeur) VALUES (?, ?)')->execute(['schema_theme_40', '1']);
