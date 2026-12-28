@@ -14,7 +14,7 @@ $fournisseurDe = fn(array $m) => $m['fournisseur_id'] !== null ? ($fourn[(int)$m
 
 $err = [];
 $action = (string)($_POST['action'] ?? '');
-const VEILLE_DECISIONS = ['prix_appliquer', 'prix_garder', 'stock_appliquer', 'stock_ignorer', 'verrouiller', 'deverrouiller', 'verif_ok', 'rupture_annuler', 'retirer'];
+const VEILLE_DECISIONS = ['prix_appliquer', 'prix_garder', 'stock_appliquer', 'stock_ignorer', 'verrouiller', 'deverrouiller', 'verif_ok', 'rupture_annuler', 'retirer', 'prix_perso'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'auto_ruptures') {
     // Interrupteur : ruptures appliquées automatiquement la nuit (avec garde-fou et bouton Annuler)
     if (!csrf_ok()) $err[] = 'La page a expiré. Réessayez.';
@@ -30,9 +30,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'auto_ruptures') {
     $retour = in_array((string)($_POST['o'] ?? ''), ['prix', 'stock', 'verifier'], true) ? $_POST['o'] : 'prix';
     if (!csrf_ok()) $err[] = 'La page a expiré. Réessayez.';
     else {
-        try { $_SESSION['flash_veille'] = ['ok', veille_decider($action, (string)($_POST['ref'] ?? ''), $moi['identifiant'])]; }
+        try { $_SESSION['flash_veille'] = ['ok', veille_decider($action, (string)($_POST['ref'] ?? ''), $moi['identifiant'], isset($_POST['prix']) ? (string)$_POST['prix'] : null)]; }
         catch (RuntimeException $e) { $_SESSION['flash_veille'] = ['err', $e->getMessage()]; }
         rediriger('veille.php?o=' . $retour);
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'verif_selection') {
+    // « C'est vérifié » pour toutes les montres cochées de l'onglet À vérifier
+    if (!csrf_ok()) $err[] = 'La page a expiré. Réessayez.';
+    else {
+        $refs = array_values(array_unique(array_filter(array_slice((array)($_POST['refs'] ?? []), 0, 500), 'is_string')));
+        $faits = 0; $erreurs = [];
+        foreach ($refs as $r) {
+            try { veille_decider('verif_ok', $r, $moi['identifiant']); $faits++; }
+            catch (RuntimeException $e) { $erreurs[] = "$r : " . $e->getMessage(); }
+        }
+        if ($faits) journaliser($moi['identifiant'], 'catalogue', 'modifiee', null, "a marqué $faits alerte" . ($faits > 1 ? 's' : '') . ' fournisseur comme vérifiée' . ($faits > 1 ? 's' : ''));
+        $_SESSION['flash_veille'] = $faits ? ['ok', "$faits alerte" . ($faits > 1 ? 's retirées' : ' retirée') . ' : ces montres ne reviendront que si le fournisseur change encore quelque chose.'] : ['err', 'Aucune montre sélectionnée.'];
+        $_SESSION['flash_veille_err'] = $erreurs;
+        rediriger('veille.php?o=verifier');
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'selection') {
     // Enregistrer la sélection : chaque montre cochée, avec le lien écrit à l'écran (vide = effacer)
@@ -194,6 +209,71 @@ admin_haut('Fournisseurs à vérifier', 'veille');
 <?php else: include __DIR__ . '/_veille_onglets.php'; endif; ?>
 </div>
 
+<?php if ($o === 'prix' || $o === 'verifier'): ?>
+<script nonce="<?= nonce() ?>">
+{
+  // « Mon prix » : ouvre le panneau sous la carte et calcule le bénéfice pendant la saisie
+  const f = n => Math.round(n).toLocaleString("fr-FR").replace(/[\u202f\u00a0]/g, " ") + " FCFA";
+  document.querySelectorAll(".vl-mp-btn").forEach(b => {
+    const p = document.getElementById(b.getAttribute("aria-controls")); if (!p) return;
+    const champ = p.querySelector("input[name=prix]"), sortie = p.querySelector(".vl-benef");
+    const cout = +p.dataset.cout;
+    const calc = () => {
+      const v = parseInt(champ.value, 10);
+      if (!v) { sortie.textContent = "Écris ton prix"; sortie.className = "vl-benef ko"; return; }
+      const b2 = v - cout;
+      sortie.textContent = b2 < 0 ? "Perte de " + f(-b2) : "Bénéfice " + f(b2);
+      sortie.className = "vl-benef" + (b2 < 0 ? " ko" : "");
+    };
+    champ.addEventListener("input", calc); calc();
+    b.addEventListener("click", () => {
+      const ouvert = p.hidden;
+      p.hidden = !ouvert; b.setAttribute("aria-expanded", ouvert); b.classList.toggle("on", ouvert);
+      b.closest(".vl-prop").classList.toggle("perso", ouvert);
+      if (ouvert) { champ.focus(); champ.select(); }
+    });
+  });
+}
+</script>
+<?php endif; ?>
+<?php if ($o === 'verifier'): ?>
+<script nonce="<?= nonce() ?>">
+{
+  // À vérifier : cocher plusieurs montres (ou « Tout sélectionner ») puis « C'est vérifié pour la sélection » (2 clics pour confirmer)
+  const tout = document.getElementById("vl-tout");
+  if (tout) {
+    const cases = [...document.querySelectorAll("#vl-verif .vl-coche")], tous = document.getElementById("vl-tous"),
+          btn = document.getElementById("vl-tout-btn"), info = document.getElementById("vl-modifs");
+    let confirme = false;
+    const maj = () => {
+      const n = cases.filter(c => c.checked).length;
+      confirme = false;
+      cases.forEach(c => c.closest(".vl-prop").classList.toggle("choisie", c.checked));
+      btn.disabled = !n;
+      btn.textContent = n ? `C'est vérifié pour la sélection (${n})` : "C'est vérifié pour la sélection";
+      info.textContent = n ? `${n} montre${n > 1 ? "s sélectionnées" : " sélectionnée"} sur ${cases.length}` : "Aucune montre sélectionnée";
+      tous.checked = n > 0 && n === cases.length;
+      tous.indeterminate = n > 0 && n < cases.length;
+      tout.classList.toggle("actif", n > 0);
+    };
+    cases.forEach(c => c.addEventListener("change", maj));
+    tous.addEventListener("change", () => { cases.forEach(c => c.checked = tous.checked); maj(); });
+    tout.addEventListener("submit", e => {
+      const choisies = cases.filter(c => c.checked);
+      if (!choisies.length) { e.preventDefault(); return; }
+      if (!confirme) {
+        e.preventDefault(); confirme = true;
+        btn.textContent = `Confirmer : ${choisies.length} alerte${choisies.length > 1 ? "s" : ""} vérifiée${choisies.length > 1 ? "s" : ""} ?`;
+        return;
+      }
+      tout.querySelectorAll("input[name='refs[]']").forEach(x => x.remove());
+      choisies.forEach(c => { const h = document.createElement("input"); h.type = "hidden"; h.name = "refs[]"; h.value = c.value; tout.appendChild(h); });
+    });
+    maj();
+  }
+}
+</script>
+<?php endif; ?>
 <?php if ($o === 'liens'): ?>
 <script nonce="<?= nonce() ?>">
 {

@@ -305,7 +305,7 @@ function veille_noter(string $ref, string $quoi, $avant, $apres, string $par): v
 }
 
 // Exécute un bouton de la page. Renvoie le message à afficher (ou lève une exception avec le message d'erreur).
-function veille_decider(string $action, string $ref, string $par): string {
+function veille_decider(string $action, string $ref, string $par, ?string $prixPerso = null): string {
     $st = db()->prepare('SELECT p.ref, p.nom, p.prix, p.prix_achat, p.stock, v.* FROM produits p JOIN veille_montres v ON v.produit_ref = p.ref' . VEILLE_BIN . ' WHERE p.ref = ? AND p.actif = 1');
     $st->execute([$ref]);
     $m = $st->fetch();
@@ -321,6 +321,19 @@ function veille_decider(string $action, string $ref, string $par): string {
             veille_noter($ref, 'prix_applique', $m['prix_achat'] . ' € / ' . $m['prix'] . ' FCFA', $achat . ' € / ' . $vente . ' FCFA', $par);
             journaliser($par, 'catalogue', 'modifiee', $ref, "a appliqué le prix du fournisseur à $nom : achat " . $eur($achat) . ', vente ' . number_format($vente, 0, ',', ' ') . ' FCFA');
             return "Prix appliqué : $nom passe à " . number_format($vente, 0, ',', ' ') . ' FCFA.';
+        case 'prix_perso':    // « Mon prix » : nouveau prix d'achat du fournisseur, prix de vente choisi par l'équipe
+            if ($m['prix_fourn'] === null) throw new RuntimeException("Pas de prix lu pour $nom.");
+            $achat = (float)$m['prix_fourn'];
+            $brut = preg_replace('/[\s\x{00A0}\x{202F}.]/u', '', (string)$prixPerso);
+            if (!preg_match('/^\d{1,9}$/', $brut)) throw new RuntimeException("Écris ton prix en FCFA, sans lettres (par exemple 89000) pour $nom.");
+            $vente = (int)$brut;
+            $cout = (int)round(($achat + frais_achat($achat)) * TAUX_EURO);
+            if ($vente < $cout) throw new RuntimeException("Prix trop bas pour $nom : il faut au moins " . number_format($cout, 0, ',', ' ') . ' FCFA pour couvrir l\'achat et les frais.');
+            db()->prepare('UPDATE produits SET prix_achat = ?, prix = ? WHERE ref = ?')->execute([$achat, $vente, $ref]);
+            db()->prepare('UPDATE veille_montres SET prix_ignore = NULL, etat = ? WHERE produit_ref = ?')->execute([(int)$m['dispo_fourn'] === 0 ? 'rupture' : 'ok', $ref]);
+            veille_noter($ref, 'prix_perso', $m['prix_achat'] . ' € / ' . $m['prix'] . ' FCFA', $achat . ' € / ' . $vente . ' FCFA', $par);
+            journaliser($par, 'catalogue', 'modifiee', $ref, "a mis son propre prix à $nom : achat " . $eur($achat) . ', vente ' . number_format($vente, 0, ',', ' ') . ' FCFA (formule : ' . number_format(prix_site_fcfa($achat), 0, ',', ' ') . ' FCFA)');
+            return "Ton prix est appliqué : $nom passe à " . number_format($vente, 0, ',', ' ') . ' FCFA (bénéfice ' . number_format($vente - $cout, 0, ',', ' ') . ' FCFA).';
         case 'prix_garder':
             db()->prepare('UPDATE veille_montres SET prix_ignore = prix_fourn WHERE produit_ref = ?')->execute([$ref]);
             veille_noter($ref, 'prix_garde', $m['prix_achat'], $m['prix_fourn'], $par);

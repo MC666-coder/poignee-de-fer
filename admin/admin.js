@@ -547,6 +547,9 @@ if (app) {
   });
   afficherListe(cat);
   remplir(null);
+  // Ouverture depuis Fournisseurs (« Fiche complète ») : catalogue.php?fiche=PF-26 ouvre directement la fiche de la montre
+  const fiche = new URLSearchParams(location.search).get("fiche"), pFiche = fiche && cat.produits.find(x => x.id === fiche);
+  if (pFiche) { remplir(pFiche); form.scrollIntoView({block: "start"}); history.replaceState(null, "", location.pathname); }
   window.PF_rafraichir = async () => { try { afficherListe(await api("catalogue")); } catch (e) {} };
   setInterval(async () => {
     if (document.hidden) return;

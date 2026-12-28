@@ -553,6 +553,19 @@ details.panel>summary{cursor:pointer}
 .vl-raison{color:var(--ivory);font-size:13px}
 .vl-quand{color:var(--soft);font-size:11px}
 .vl-acts form{display:inline}
+.vl-mp-btn{border-color:var(--vl-gold);color:var(--vl-gold)}
+.vl-mp-btn.on{background:rgba(231,185,140,.14)}
+.vl-prop.perso{border-color:var(--vl-gold)}
+.vl-perso{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;border-top:1px solid var(--vl-line);padding:10px 2px 2px;font-size:13px}
+.vl-perso label{display:flex;align-items:center;gap:8px;color:var(--soft)}
+.vl-perso input{width:130px;height:34px;border-radius:10px;border:1px solid var(--vl-gold);background:rgba(0,0,0,.25);color:var(--ivory);padding:0 10px;font-size:14px}
+.vl-benef{color:var(--vl-ok);font-weight:700}.vl-benef.ko{color:#ff9d90}
+.vl-benef-f{color:var(--soft);font-size:11px}
+.vl-perso-acts{margin-left:auto;display:flex;gap:6px}
+.vl-prop.vl-avec-case{grid-template-columns:22px 48px minmax(0,1fr) minmax(0,1.2fr) auto}
+.vl-prop.choisie{border-color:var(--gold);background:rgba(231,185,140,.06)}
+.vl-coche{width:18px;height:18px;accent-color:var(--vl-gold);cursor:pointer}
+@media (max-width:760px){.vl-prop.vl-avec-case{grid-template-columns:22px 48px minmax(0,1fr)}}
 .vl-vide{display:grid;gap:4px;padding:22px;border:1px dashed var(--vl-line);border-radius:16px;text-align:center;color:var(--soft);font-size:13px}
 .vl-vide b{color:var(--ivory);font-size:15px}
 .vl-histo{display:grid;gap:6px;margin-bottom:18px}

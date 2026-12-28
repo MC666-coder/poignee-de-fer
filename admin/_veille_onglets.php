@@ -3,13 +3,14 @@
 // Chaque proposition a ses boutons ; rien ne change dans le catalogue sans un clic.
 if (!isset($o, $props)) exit;
 
-$carte = function (array $m, string $centre, string $boutons) use ($o): string {
+$carte = function (array $m, string $centre, string $boutons, string $panneau = '', bool $coche = false) use ($o): string {
     $img = $m['img'] ? '<img class="vl-ph" src="../' . e($m['img']) . '" alt="" loading="lazy">' : '<span class="vl-ph"></span>';
-    return '<div class="vl-prop" id="m-' . e($m['ref']) . '">' . $img
+    $case = $coche ? '<input type="checkbox" class="vl-coche" value="' . e($m['ref']) . '" aria-label="Sélectionner ' . e($m['ref']) . '">' : '';
+    return '<div class="vl-prop' . ($coche ? ' vl-avec-case' : '') . '" id="m-' . e($m['ref']) . '">' . $case . $img
         . '<div class="vl-nm"><b>' . e(nom_court($m['nom'])) . '</b><div class="vl-meta"><span class="code-pf">' . e($m['ref']) . '</span>'
         . '<span class="vl-sup"><i class="vl-pt" style="background:' . e($m['couleur'] ?? '#888') . '"></i>' . e($m['fournisseur'] ?? '') . '</span>'
         . '<a class="vl-lu" href="' . e($m['lien']) . '" target="_blank" rel="noopener noreferrer">Voir chez le fournisseur ↗</a></div></div>'
-        . '<div class="vl-chg">' . $centre . '</div><div class="vl-acts">' . $boutons . '</div></div>';
+        . '<div class="vl-chg">' . $centre . '</div><div class="vl-acts">' . $boutons . '</div>' . $panneau . '</div>';
 };
 $bouton = fn(string $ref, string $action, string $texte, string $classe = '') =>
     '<form method="post">' . csrf_field() . '<input type="hidden" name="ref" value="' . e($ref) . '"><input type="hidden" name="o" value="' . e($o) . '">'
@@ -22,6 +23,23 @@ $lignesPrix = function (array $m) use ($eur, $fcfa): string {
     return '<div class="vl-ligne"><span>Achat</span><s>' . $eur($m['prix_achat']) . '</s><i>→</i><b>' . $eur($m['prix_fourn']) . '</b><em class="' . ($ecart < 0 ? 'bas' : 'haut') . '">' . ($ecart > 0 ? '+' : '−') . $eur(abs($ecart)) . '</em></div>'
         . '<div class="vl-ligne"><span>Vente</span><s>' . $fcfa($m['prix']) . '</s><i>→</i><b>' . $fcfa(prix_site_fcfa((float)$m['prix_fourn'])) . '</b><small>avec la formule</small></div>';
 };
+// « Mon prix » : bouton + petit panneau sous la carte pour mettre son propre prix de vente (bénéfice calculé en direct)
+$monPrix = function (array $m) use ($o, $fcfa): array {
+    if ($m['prix_fourn'] === null || (float)$m['prix_fourn'] <= 0) return ['', ''];
+    $achat = (float)$m['prix_fourn'];
+    $cout = (int)round(($achat + frais_achat($achat)) * TAUX_EURO);   // achat + douane et transport, en FCFA
+    $formule = prix_site_fcfa($achat);
+    $id = 'mp-' . preg_replace('/[^A-Za-z0-9_-]/', '', $m['ref']);
+    $btn = '<button class="sbtn vl-mp-btn" type="button" aria-expanded="false" aria-controls="' . $id . '">Mon prix</button>';
+    $panneau = '<form method="post" class="vl-perso" id="' . $id . '" hidden data-cout="' . $cout . '" data-formule="' . $formule . '">' . csrf_field()
+        . '<input type="hidden" name="ref" value="' . e($m['ref']) . '"><input type="hidden" name="o" value="' . e($o) . '">'
+        . '<label>Mon prix de vente <input type="number" name="prix" min="' . $cout . '" step="1" value="' . $formule . '" required inputmode="numeric"> FCFA</label>'
+        . '<span class="vl-benef" aria-live="polite"></span>'
+        . '<small class="vl-benef-f">au lieu de ' . $fcfa($formule - $cout) . ' avec la formule · achat + frais ' . $fcfa($cout) . '</small>'
+        . '<span class="vl-perso-acts"><a class="sbtn ghost" href="catalogue.php?fiche=' . rawurlencode($m['ref']) . '">Fiche complète ↗</a>'
+        . '<button class="sbtn gold" type="submit" name="action" value="prix_perso">Enregistrer</button></span></form>';
+    return [$btn, $panneau];
+};
 $lu = fn(array $m) => '<small class="vl-quand">Lu le ' . e($date_fr($m['verifie_le'])) . '</small>';
 $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($props['lues'] ? "Le script a déjà lu {$props['lues']} montre" . ($props['lues'] > 1 ? 's' : '') . '.' : "Le script n'a encore lu aucune montre.") . '</span></div>';
 ?>
@@ -32,7 +50,8 @@ $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($prop
   <?php if (!$props['prix']) echo $vide('Aucun prix à valider.');
   foreach ($props['prix'] as $m):
       $centre = $lignesPrix($m) . $lu($m);
-      echo $carte($m, $centre, $bouton($m['ref'], 'prix_appliquer', 'Appliquer', 'gold') . $bouton($m['ref'], 'prix_garder', 'Garder', 'ghost'));
+      [$mpBtn, $mpPan] = $monPrix($m);
+      echo $carte($m, $centre, $bouton($m['ref'], 'prix_appliquer', 'Appliquer', 'gold') . $mpBtn . $bouton($m['ref'], 'prix_garder', 'Garder', 'ghost'), $mpPan);
   endforeach; ?>
   </div>
 
@@ -65,27 +84,35 @@ $vide = fn(string $t) => '<div class="vl-vide"><b>' . $t . '</b><span>' . ($prop
   </div>
 
 <?php elseif ($o === 'verifier'): ?>
-  <p class="vl-aide">Le script n'a pas pu conclure : page disparue, lien qui mène peut-être à une autre montre, ou prix qui a beaucoup bougé d'un coup. <b>Rien n'a été touché.</b> Ouvre la page chez le fournisseur pour voir, puis corrige le lien (onglet Liens) ou marque l'alerte comme vérifiée.</p>
-  <div class="vl-list">
+  <p class="vl-aide">Le script n'a pas pu conclure : page disparue, lien qui mène peut-être à une autre montre, ou prix qui a beaucoup bougé d'un coup. <b>Rien n'a été touché.</b> Ouvre la page chez le fournisseur pour voir, puis corrige le lien (onglet Liens) ou marque l'alerte comme vérifiée. Pour en marquer plusieurs d'un coup, coche-les (ou « Tout sélectionner ») puis <b>C'est vérifié pour la sélection</b>.</p>
+  <div class="vl-list" id="vl-verif">
   <?php if (!$props['verifier']) echo $vide('Rien à vérifier.');
   foreach ($props['verifier'] as $m):
       $raison = $m['raison'] ?? $m['detail'];
       $centre = '<div class="vl-ligne"><b class="ko">' . e(['introuvable' => 'Page introuvable', 'erreur' => 'Lecture impossible'][$m['etat']] ?? 'À vérifier') . '</b></div>'
               . '<div class="vl-raison">' . e($raison) . '</div>' . $lignesPrix($m) . $lu($m);
-      $btn = isset($m['raison']) ? $bouton($m['ref'], 'prix_appliquer', 'Appliquer quand même', 'gold') : '';
+      [$mpBtn, $mpPan] = isset($m['raison']) ? $monPrix($m) : ['', ''];
+      $btn = isset($m['raison']) ? $bouton($m['ref'], 'prix_appliquer', 'Appliquer quand même', 'gold') . $mpBtn : '';
       if ($m['etat'] === 'introuvable' && (int)$m['introuvable_nuits'] >= VEILLE_INTROUVABLE_NUITS) {
           $centre .= '<div class="vl-raison">Introuvable ' . (int)$m['introuvable_nuits'] . ' fois de suite : la montre n\'est sans doute plus vendue. Tu peux la retirer du site (c\'est toi qui décides).</div>';
-          $btn = $bouton($m['ref'], 'retirer', 'Retirer du site', 'gold');
+          $btn = $bouton($m['ref'], 'retirer', 'Retirer du site', 'gold'); $mpPan = '';
       }
-      echo $carte($m, $centre, $btn . $bouton($m['ref'], 'verif_ok', "C'est vérifié", 'ghost'));
+      echo $carte($m, $centre, $btn . $bouton($m['ref'], 'verif_ok', "C'est vérifié", 'ghost'), $mpPan, true);
   endforeach; ?>
   </div>
+  <?php if ($props['verifier']): ?>
+  <form method="post" id="vl-tout" class="vl-tout"><?= csrf_field() ?><input type="hidden" name="action" value="verif_selection">
+    <label class="vl-tous"><input type="checkbox" id="vl-tous"> Tout sélectionner</label>
+    <span id="vl-modifs">Aucune montre sélectionnée</span>
+    <button class="sbtn gold" type="submit" id="vl-tout-btn" disabled>C'est vérifié pour la sélection</button>
+  </form>
+  <?php endif; ?>
 
 <?php else: // historique
   $hist = db()->query('SELECT h.*, p.nom FROM veille_historique h LEFT JOIN produits p ON p.ref = h.produit_ref' . VEILLE_BIN . ' ORDER BY h.id DESC LIMIT 150')->fetchAll();
   $passages = db()->query('SELECT * FROM veille_passages ORDER BY id DESC LIMIT 10')->fetchAll();
   $quoi = ['prix' => 'Prix changé chez le fournisseur', 'dispo' => 'Disponibilité changée chez le fournisseur', 'introuvable' => 'Page disparue chez le fournisseur',
-           'prix_applique' => 'Prix appliqué', 'prix_garde' => 'Prix gardé', 'stock_applique' => 'Stock appliqué', 'stock_ignore' => 'Stock ignoré',
+           'prix_applique' => 'Prix appliqué', 'prix_garde' => 'Prix gardé', 'prix_perso' => 'Mon prix appliqué', 'stock_applique' => 'Stock appliqué', 'stock_ignore' => 'Stock ignoré',
            'verrouiller' => 'Verrouillée', 'rupture_auto' => 'Rupture appliquée automatiquement', 'rupture_annulee' => 'Rupture annulée (verrouillée)', 'retiree' => 'Retirée du site', 'deverrouiller' => 'Déverrouillée', 'verifie' => 'Alerte vérifiée'];
   $val = function (string $q, $v) use ($eur): string {
       if ($v === null || $v === '') return '';
