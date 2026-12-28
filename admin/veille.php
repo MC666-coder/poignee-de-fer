@@ -90,6 +90,7 @@ $vue = ($_GET['vue'] ?? '') === 'tous' ? 'tous' : 'manquants';   // toujours « 
 $rien = $vue === 'manquants' && !$manquants;   // rien à remplir : pas de liste, pas de recherche
 $props = veille_propositions();
 $recentes = veille_ruptures_recentes();
+$retards = veille_retards();   // montres pas relues depuis plusieurs jours, par fournisseur
 $nb = ['prix' => count($props['prix']), 'stock' => count($props['stock']) + count($recentes), 'verifier' => count($props['verifier'])];
 $onglets = ['liens' => 'Liens', 'prix' => 'Prix', 'stock' => 'Stock', 'verifier' => 'À vérifier', 'historique' => 'Historique'];
 $o = (string)($_GET['o'] ?? '');
@@ -113,6 +114,18 @@ admin_haut('Fournisseurs à vérifier', 'veille');
 
   <?php if ($flash): ?><div class="msg <?= $flash[0] ?>"><?= e($flash[1]) ?></div><?php endif; ?>
   <?php foreach ($err as $m): ?><div class="msg err"><?= e($m) ?></div><?php endforeach; ?>
+
+  <?php foreach ($retards as $nomF => $x): $n = count($x['montres']); ?>
+  <details class="vl-retard">
+    <summary><i class="vl-pt" style="background:<?= e($x['couleur'] ?? '#888') ?>"></i><span><b><?= e($nomF) ?> : <?= $n ?> montre<?= $n > 1 ? 's' : '' ?> sur <?= $x['total'] ?> pas relue<?= $n > 1 ? 's' : '' ?> depuis plus de <?= VEILLE_RETARD_JOURS ?> jours</b><?php if ($x['max'] !== null): ?> <small>Rythme actuel : <?= $x['max'] ?> par nuit, pour ne pas se faire refuser.</small><?php endif; ?></span><em>Voir la liste</em></summary>
+    <p class="vl-aide">Les plus anciennes d'abord. Avant de confirmer une commande, regarde le prix et le stock sur la page du fournisseur.</p>
+    <ul>
+    <?php foreach ($x['montres'] as $m): ?>
+      <li><span class="code-pf"><?= e($m['ref']) ?></span><span class="vl-rn"><?= e(nom_court($m['nom'])) ?></span><small><?= $m['verifie_le'] ? 'Lue le ' . e($date_fr($m['verifie_le'])) : 'Jamais lue' ?></small><a href="<?= e($m['lien']) ?>" target="_blank" rel="noopener noreferrer">Voir ↗</a></li>
+    <?php endforeach; ?>
+    </ul>
+  </details>
+  <?php endforeach; ?>
 
   <?php if ($o !== 'liens'): ?>
   <div class="vl-kpis">

@@ -85,12 +85,13 @@ if (!$nuit) {
     $id = (int)db()->lastInsertId();
     $nuit = db()->query('SELECT * FROM veille_passages WHERE id = ' . $id)->fetch();
     // ce qui attendait déjà avant le passage : pour ne notifier que ce qui est nouveau
-    $etat = ['passage' => $id, 'cles' => veille_cles_propositions(veille_propositions()), 'bloques' => [], 'notes' => [], 'reessais' => []];
+    $etat = ['passage' => $id, 'cles' => veille_cles_propositions(veille_propositions()), 'bloques' => [], 'notes' => [], 'reessais' => [], 'derniere' => []];
     if (!$essai) reglage('veille_nuit', json_encode($etat));
     $dire($essai ? "Passage d'essai n° $id." : "Nouveau passage de nuit n° $id.");
 } else {
-    if (($etat['passage'] ?? null) !== (int)$nuit['id']) $etat = ['passage' => (int)$nuit['id'], 'cles' => [], 'bloques' => [], 'notes' => [], 'reessais' => []];
+    if (($etat['passage'] ?? null) !== (int)$nuit['id']) $etat = ['passage' => (int)$nuit['id'], 'cles' => [], 'bloques' => [], 'notes' => [], 'reessais' => [], 'derniere' => []];
     $etat['reessais'] ??= [];   // montres déjà relues une fois après un raté passager (état d'avant cette version : vide)
+    $etat['derniere'] ??= [];   // heure de la dernière demande par fournisseur, même ratée : la pause compte depuis là
     $dire("Suite du passage de nuit n° {$nuit['id']} (commencé le {$nuit['debut']}, {$nuit['lues']} montre(s) lue(s)).");
 }
 $passage = (int)$nuit['id'];
@@ -109,7 +110,7 @@ $st = db()->prepare($sql . ' ORDER BY v.verifie_le IS NOT NULL, v.verifie_le, p.
 $st->execute($args);
 $parFourn = [];
 foreach ($st as $m) $parFourn[$m['fournisseur']][] = $m;
-// le fournisseur le plus lent d'abord (WatchClick : une page toutes les 4 min), pour qu'il ait sa page à chaque lancement
+// le fournisseur le plus lent d'abord (WatchClick : une page toutes les 10 min), pour qu'il ait sa page à chaque lancement
 uksort($parFourn, fn($a, $b) => reglage_lecture($b)['pause'] <=> reglage_lecture($a)['pause'] ?: strcmp($a, $b));
 
 $majPassage = db()->prepare('UPDATE veille_passages SET lues = lues + ?, changements = changements + ?, erreurs = erreurs + ? WHERE id = ?');
@@ -120,14 +121,22 @@ foreach ($parFourn as $fourn => $montres) {
     $reg = reglage_lecture($fourn);
     if ($reg['mode'] === 'manuel') { $noter("$fourn : vérification à la main"); continue; }
     if (in_array($fourn, $etat['bloques'], true)) continue;   // a refusé plus tôt cette nuit : on n'insiste pas
-    $max = min($reg['max'], $limite ?? PHP_INT_MAX);
+    $rythme = veille_rythme($fourn);   // pages par nuit : adaptées après un refus (frein automatique)
+    if ($rythme['attendre'] > time()) {   // le site a demandé d'attendre : on ne lui demande rien avant
+        $noter("$fourn demande d'attendre jusqu'au " . date('d/m à H\hi', $rythme['attendre']) . ' : pas lu');
+        $dire("$fourn : le site demande d'attendre jusqu'au " . date('d/m à H\hi', $rythme['attendre']) . '.');
+        $etat['bloques'][] = $fourn;
+        continue;
+    }
+    $max = min($rythme['max'], $limite ?? PHP_INT_MAX);
     // déjà lues pendant ce passage (verifie_le au format « AAAA-MM-JJ HH:MM:SS » : comparaison de texte)
     $faites = $essai ? [] : array_filter($montres, fn($m) => $m['verifie_le'] !== null && $m['verifie_le'] >= $debut);
     $aLire = $essai ? $montres : array_values(array_filter($montres, fn($m) => $m['verifie_le'] === null || $m['verifie_le'] < $debut));
     $aLire = array_slice($aLire, 0, max(0, $max - count($faites)));
     if (!$aLire) continue;
     // la pause compte depuis la dernière page lue chez ce fournisseur, même lors d'un lancement précédent
-    $dernier = 0;
+    $dernier = (int)($etat['derniere'][$fourn] ?? 0);
+    $nLues = count($faites);
     foreach ($montres as $m) if ($m['verifie_le']) $dernier = max($dernier, strtotime($m['verifie_le']));
     $sansPause = isset($opt['sans-pause']) && $reg['mode'] !== 'shopify';
     $dire("$fourn : " . count($aLire) . ' montre(s) à lire' . ($essai ? '' : ' cette nuit (' . count($faites) . ' déjà faite(s))') . " · pause {$reg['pause']} s.");
@@ -141,7 +150,7 @@ foreach ($parFourn as $fourn => $montres) {
         }
         if ($attente) sleep($attente);
         $r = veille_lire_montre($m, $reg);
-        $dernier = time();
+        $dernier = $etat['derniere'][$fourn] = time();
         // raté passager (page coupée, site qui ne répond pas…) : pas compté comme lu, relu une fois au prochain lancement
         if (!$essai && veille_erreur_passagere($r) && !in_array($m['ref'], $etat['reessais'], true)) {
             $etat['reessais'][] = $m['ref'];
@@ -153,12 +162,13 @@ foreach ($parFourn as $fourn => $montres) {
         if ($r['etat'] === 'bloque') {
             $majPassage->execute([0, $chg, 1, $passage]);
             $etat['bloques'][] = $fourn;
-            $noter("$fourn a refusé (code {$r['http']}) : arrêt pour cette nuit");
+            $suite = veille_frein_refus($fourn, $essai ? null : $nLues, (int)$r['delai']);
+            $noter("$fourn a refusé (code {$r['http']}) : arrêt pour cette nuit" . (!$essai && !empty($reg['frein']) ? ", {$suite['max']} montres la prochaine" : ''));
             $dire("  {$m['ref']}  BLOQUÉ (code {$r['http']}) : on arrête $fourn pour cette nuit.");
             break;
         }
         $majPassage->execute([1, $chg, $r['etat'] === 'erreur' ? 1 : 0, $passage]);   // avancement enregistré montre par montre
-        $lus[] = $m['ref'];
+        $lus[] = $m['ref']; $nLues++;
         $dire(sprintf('  %-9s %-11s %s', $m['ref'], $r['etat'], $r['detail']));
     }
 }
@@ -178,6 +188,12 @@ if (!$essai) {   // toutes les montres lues pendant ce passage, sur tous les lan
     $st = db()->prepare('SELECT produit_ref FROM veille_montres WHERE verifie_le >= ?');
     $st->execute([$debut]);
     $lus = $st->fetchAll(PDO::FETCH_COLUMN);
+}
+// Frein automatique : un fournisseur lu jusqu'au bout de son quota sans refus compte pour une nuit complète
+if (!$essai) foreach ($parFourn as $fourn => $montres) {
+    if (empty(reglage_lecture($fourn)['frein']) || in_array($fourn, $etat['bloques'], true)) continue;
+    $quota = min(veille_rythme($fourn)['max'], count($montres));
+    if (count(array_intersect(array_column($montres, 'ref'), $lus)) >= $quota) $dire("$fourn : nuit sans refus, " . veille_frein_nuit_propre($fourn)['max'] . ' montres la prochaine nuit.');
 }
 $lues = (int)db()->query('SELECT lues FROM veille_passages WHERE id = ' . $passage)->fetchColumn();
 // Règles : ruptures appliquées seulement si l'interrupteur est allumé, et jamais au-delà du garde-fou. Prix : jamais.

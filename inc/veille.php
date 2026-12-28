@@ -58,18 +58,90 @@ function enregistrer_lien(string $ref, ?string $lien): void {
 // ============================================================
 
 // Rythme de lecture par fournisseur. WatchClick refuse vite (code 429) : très lent, et peu de pages par nuit.
+// « frein » : le nombre de pages par nuit s'adapte tout seul entre « min » et « haut » (voir FREIN AUTOMATIQUE plus bas) ; « max » est le départ.
 // MONTING interdit les robots d'IA dans son robots.txt : pas de lecture automatique tant que ce n'est pas décidé.
 function reglage_lecture(string $fournisseur): array {
     return match (mb_strtolower($fournisseur)) {
-        'watchclick' => ['mode' => 'shopify', 'pause' => 240, 'max' => 30],
+        'watchclick' => ['mode' => 'shopify', 'pause' => 600, 'max' => 12, 'frein' => true, 'min' => 3, 'haut' => 20],
         'monting'    => ['mode' => 'manuel',  'pause' => 0,   'max' => 0],
         default      => ['mode' => 'jsonld',  'pause' => 10,  'max' => 400],
     };
 }
 
+// ============================================================
+//  FREIN AUTOMATIQUE (fournisseurs qui refusent quand on lit trop de pages)
+//  Refus : la nuit suivante, on demande environ un quart de pages en moins que ce qui a été accepté.
+//  VEILLE_FREIN_NUITS nuits complètes de suite sans refus : une page de plus par nuit.
+//  Si le site indique un délai (en-tête Retry-After), on ne lui demande rien avant la fin de ce délai.
+//  Gardé dans reglages « veille_rythme » : { "watchclick": { max, propres, attendre, refus } }
+// ============================================================
+const VEILLE_FREIN_NUITS = 3;
+const VEILLE_ATTENTE_MAX = 7 * 86400;   // un délai plus long (ou absurde) est ramené à 7 jours
+
+function veille_rythme(string $fournisseur): array {
+    $reg = reglage_lecture($fournisseur);
+    $tous = json_decode(reglage('veille_rythme') ?? '', true) ?: [];
+    $r = ($tous[mb_strtolower($fournisseur)] ?? []) + ['max' => $reg['max'], 'propres' => 0, 'attendre' => 0, 'refus' => null];
+    if (!empty($reg['frein'])) $r['max'] = max($reg['min'], min($reg['haut'], (int)$r['max']));
+    else $r['max'] = $reg['max'];
+    return $r;
+}
+
+function veille_rythme_noter(string $fournisseur, array $r): void {
+    $tous = json_decode(reglage('veille_rythme') ?? '', true) ?: [];
+    $tous[mb_strtolower($fournisseur)] = $r;
+    reglage('veille_rythme', json_encode($tous));
+}
+
+// Le site a refusé. $lues = pages acceptées cette nuit avant le refus (null pour un essai : on garde le délai, sans changer le rythme).
+// Renvoie le rythme de la prochaine nuit.
+function veille_frein_refus(string $fournisseur, ?int $lues, int $delai): array {
+    $reg = reglage_lecture($fournisseur);
+    $r = veille_rythme($fournisseur);
+    if ($delai > 0) $r['attendre'] = max((int)$r['attendre'], time() + min($delai, VEILLE_ATTENTE_MAX));
+    if ($lues !== null && !empty($reg['frein'])) {
+        $r['max'] = max($reg['min'], (int)floor(min($lues, $r['max']) * 0.75));
+        $r['propres'] = 0;
+        $r['refus'] = now();
+    }
+    veille_rythme_noter($fournisseur, $r);
+    return $r;
+}
+
+// Nuit complète sans refus : on remonte d'une page après VEILLE_FREIN_NUITS nuits de suite
+function veille_frein_nuit_propre(string $fournisseur): array {
+    $reg = reglage_lecture($fournisseur);
+    $r = veille_rythme($fournisseur);
+    if (empty($reg['frein'])) return $r;
+    if (++$r['propres'] >= VEILLE_FREIN_NUITS) { $r['max'] = min($reg['haut'], $r['max'] + 1); $r['propres'] = 0; }
+    veille_rythme_noter($fournisseur, $r);
+    return $r;
+}
+
+// ============================================================
+//  RETARD : montres qui n'ont pas été relues depuis longtemps (à regarder à la main)
+// ============================================================
+const VEILLE_RETARD_JOURS = 5;
+
+// Par fournisseur lu automatiquement : [nom => ['total', 'max' (pages par nuit, null si tout est lu), 'montres' => les plus anciennes d'abord]]
+function veille_retards(): array {
+    $limite = date('Y-m-d H:i:s', time() - VEILLE_RETARD_JOURS * 86400);
+    $o = [];
+    foreach (veille_montres_lues() as $m) {
+        $f = (string)($m['fournisseur'] ?? '');
+        if ($f === '' || reglage_lecture($f)['mode'] === 'manuel') continue;
+        $o[$f] ??= ['total' => 0, 'couleur' => $m['couleur'], 'max' => !empty(reglage_lecture($f)['frein']) ? veille_rythme($f)['max'] : null, 'montres' => []];
+        $o[$f]['total']++;
+        if ($m['verifie_le'] === null || $m['verifie_le'] < $limite) $o[$f]['montres'][] = $m;
+    }
+    $o = array_filter($o, fn($x) => $x['montres']);
+    foreach ($o as &$x) usort($x['montres'], fn($a, $b) => strcmp((string)$a['verifie_le'], (string)$b['verifie_le']) ?: strcmp($a['ref'], $b['ref']));
+    return $o;
+}
+
 const VEILLE_AGENT = 'PoigneeDeFer-veille/1.0 (verification prix et stock revendeur; +https://poigneedefer.fr)';
 
-// Télécharge une page. Renvoie [code HTTP, contenu, raison de l'échec en clair ('' si tout est arrivé)].
+// Télécharge une page. Renvoie [code HTTP, contenu, raison de l'échec en clair ('' si tout est arrivé), délai demandé par le site en secondes (0 si aucun)].
 function veille_telecharger(string $url): array {
     $ch = curl_init($url);
     curl_setopt_array($ch, [
@@ -81,6 +153,7 @@ function veille_telecharger(string $url): array {
     $corps = curl_exec($ch);
     $code = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $errno = curl_errno($ch);
+    $delai = max(0, (int)curl_getinfo($ch, CURLINFO_RETRY_AFTER));
     curl_close($ch);
     $raison = match (true) {
         $errno === 0 => '',
@@ -89,7 +162,7 @@ function veille_telecharger(string $url): array {
         in_array($errno, [CURLE_RECV_ERROR, CURLE_PARTIAL_FILE, CURLE_GOT_NOTHING], true) => 'connexion coupée pendant le téléchargement',
         default => 'erreur de téléchargement (code cURL ' . $errno . ')',
     };
-    return [$code, is_string($corps) && $errno === 0 ? substr($corps, 0, 3_000_000) : '', $raison];
+    return [$code, is_string($corps) && $errno === 0 ? substr($corps, 0, 3_000_000) : '', $raison, $delai];
 }
 
 // Erreur passagère (raté du site ou du réseau) : la montre est relue une fois plus tard dans la même nuit
@@ -145,8 +218,8 @@ function veille_code_present(string $page, ?string $modele): ?bool {
 // etat : ok | rupture | prix | introuvable | a_verifier | bloque | erreur
 function veille_lire_montre(array $m, array $reglage): array {
     $url = $reglage['mode'] === 'shopify' ? rtrim($m['lien'], '/') . '.js' : $m['lien'];
-    [$code, $corps, $raison] = veille_telecharger($url);
-    $r = ['http' => $code, 'prix' => null, 'dispo' => null, 'etat' => 'erreur', 'detail' => '', 'passagere' => false];
+    [$code, $corps, $raison, $delai] = veille_telecharger($url);
+    $r = ['http' => $code, 'prix' => null, 'dispo' => null, 'etat' => 'erreur', 'detail' => '', 'passagere' => false, 'delai' => $delai];
     if (in_array($code, [403, 406, 429, 503], true)) return ['etat' => 'bloque', 'detail' => "Le site a refusé la lecture (code $code)."] + $r;
     if (in_array($code, [404, 410], true)) return ['etat' => 'introuvable', 'detail' => "La page de la montre n'existe plus chez le fournisseur (code $code)."] + $r;
     if ($raison !== '') return ['detail' => ucfirst($raison) . '.', 'passagere' => true] + $r;
