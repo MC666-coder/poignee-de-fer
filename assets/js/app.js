@@ -116,7 +116,7 @@ document.querySelectorAll("table.stack").forEach(t => {
 const grid = document.getElementById("grid");
 if (grid && window.PRODUITS) {
   let P = window.PRODUITS, C = window.COFFRETS || [], REM = window.REMISE_SM ?? 10, PV = window.PRODUITS_V;
-  let filtre = "tous", tri = "", marque = "";
+  let filtre = "tous", tri = "asc", marque = "";   // par défaut : du moins cher au plus cher, partout
 
   // ----- recherche : nom, marque, couleur, pour lui / pour elle, réf PF ; tolère les fautes de frappe -----
   // Les mots sont simplifiés (accents, majuscules, doubles lettres, c/k/q, ph/f, y/i, féminin et pluriel),
@@ -229,7 +229,7 @@ if (grid && window.PRODUITS) {
   const plus = document.createElement("div");
   plus.className = "voir-plus";
   grid.after(plus);
-  const cartesDe = (debut, fin) => liste.slice(debut, fin).map((p, i) => carte(p, debut + i + decalage, {panier: true, dedans: box.includes(p.id)})).join("");
+  const cartesDe = (debut, fin) => liste.slice(debut, fin).map((p, i) => p.montres ? carteCoffret(p, debut + i) : carte(p, debut + i + decalage, {panier: true, dedans: box.includes(p.id)})).join("");
   function majPlus() {
     const reste = liste.length - nbVisibles;
     plus.innerHTML = reste > 0
@@ -288,19 +288,16 @@ if (grid && window.PRODUITS) {
   function render() {
     // Filtre « Coffrets » : les coffrets préparés, puis toutes les montres pour composer le sien
     let montres = P.filter(p => filtre === "tous" || filtre === "coffrets" || p.cat === filtre || (p.cat === "mixte" && (filtre === "homme" || filtre === "femme")) || (filtre === "promos" && p.promo));
-    // recherche : on garde ce qui correspond, les plus proches d'abord (le tri par prix reste prioritaire)
-    const notes = new Map();
-    if (q) {
-      montres = montres.filter(p => { const n = note(p); if (n === null) return false; notes.set(p, n); return true; });
-      montres.sort((a, b) => notes.get(a) - notes.get(b));
-    }
-    // Pastilles des marques présentes dans ce filtre (les plus fournies d'abord) ; une marque absente ici n'apparaît pas
+    // recherche : on garde ce qui correspond
+    if (q) montres = montres.filter(p => note(p) !== null);
+    // Pastilles des marques présentes dans ce filtre (les moins chères d'abord) ; une marque absente ici n'apparaît pas
     const parMarque = {};
     montres.forEach(p => { if (p.marque) parMarque[p.marque] = (parMarque[p.marque] || 0) + 1; });
-    // ordre fixe (nombre total de montres de la marque) : les pastilles ne bougent pas quand on passe d'Homme à Femme
-    const total = {};
-    P.forEach(p => { if (p.marque) total[p.marque] = (total[p.marque] || 0) + 1; });
-    const noms = Object.keys(parMarque).sort((a, b) => total[b] - total[a] || a.localeCompare(b, "fr"));
+    // ordre fixe (montre disponible la moins chère de la marque) : les pastilles ne bougent pas quand on passe d'Homme à Femme
+    const mini = {};
+    P.forEach(p => { if (p.marque && !p.epuise) mini[p.marque] = Math.min(mini[p.marque] ?? Infinity, p.prix); });
+    const prixDe = n => mini[n] ?? Number.MAX_SAFE_INTEGER;   // marque entièrement épuisée : à la fin
+    const noms = Object.keys(parMarque).sort((a, b) => prixDe(a) - prixDe(b) || a.localeCompare(b, "fr"));
     if (marque && !parMarque[marque]) marque = "";
     if (rangMarques) {
       rangMarques.hidden = noms.length < 2;
@@ -313,7 +310,13 @@ if (grid && window.PRODUITS) {
     if (marque) montres = montres.filter(p => p.marque === marque);
     let coffrets = filtre === "coffrets" ? C : marque ? [] : filtre === "tous" ? C : filtre === "promos" ? C.filter(o => o.promo) : [];
     if (q) coffrets = coffrets.filter(o => note(o) !== null);
-    if (tri) { const s = (a, b) => tri === "asc" ? a.prix - b.prix : b.prix - a.prix; montres = [...montres].sort(s); coffrets = [...coffrets].sort(s); }
+    // Ordre d'affichage : disponibles d'abord (les épuisées à la fin), puis le prix payé (promo comprise), du moins cher au plus cher.
+    // Pendant une recherche, ce qui correspond le mieux passe avant, puis le prix. À prix égal : les dernières arrivées d'abord.
+    const notes = new Map(q ? [...montres, ...coffrets].map(o => [o, note(o)]) : []);
+    const ordre = (a, b) => !!a.epuise - !!b.epuise || (q && tri === "asc" ? notes.get(a) - notes.get(b) : 0) || (tri === "desc" ? b.prix - a.prix : a.prix - b.prix);
+    // Les coffrets suivent la même règle, rangés parmi les montres (sauf dans le filtre « Coffrets », où ils passent en premier)
+    if (filtre !== "coffrets") { montres = [...montres, ...coffrets]; coffrets = []; }
+    montres = [...montres].sort(ordre); coffrets = [...coffrets].sort(ordre);
     const cartesCoffrets = coffrets.map((o, i) => carteCoffret(o, i)).join("");
     liste = montres; decalage = coffrets.length;
     const cartesMontres = cartesDe(0, nbVisibles);
@@ -351,7 +354,7 @@ if (grid && window.PRODUITS) {
     marquer(grid.querySelectorAll(".card"));
     if (!info) return;
     if (!q) { info.hidden = true; return; }
-    const n = liste.length + grid.querySelectorAll(".card.coffret").length;
+    const n = liste.length + (filtre === "coffrets" ? grid.querySelectorAll(".card.coffret").length : 0);
     const ou = [filtre !== "tous" ? {homme: "Homme", femme: "Femme", promos: "Promos", coffrets: "Coffrets"}[filtre] : "", marque].filter(Boolean).join(" · ");
     info.hidden = false;
     info.innerHTML = `<b>${n} ${n > 1 ? "résultats" : "résultat"}</b> pour « ${esc(q)} »${ou ? " · " + esc(ou) : ""} <button type="button" data-r-effacer>Effacer la recherche</button>`;
@@ -383,7 +386,10 @@ if (grid && window.PRODUITS) {
   }
   document.querySelectorAll("[data-go]").forEach(a => a.addEventListener("click", () => setFilter(a.dataset.go)));
   const sort = document.getElementById("sort");
-  if (sort) sort.addEventListener("change", e => { tri = e.target.value; nbVisibles = PAQUET; render(); });
+  if (sort) {
+    tri = sort.value || "asc";   // le navigateur peut avoir gardé le choix du client en revenant sur la page
+    sort.addEventListener("change", e => { tri = e.target.value; nbVisibles = PAQUET; render(); });
+  }
   // Lien direct vers un filtre : index.php#coffrets, #promos, #homme, #femme (ex. bouton de l'admin)
   const ouvrirFiltre = () => {
     const f = location.hash.slice(1);
