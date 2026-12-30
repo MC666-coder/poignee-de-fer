@@ -57,13 +57,24 @@ function enregistrer_lien(string $ref, ?string $lien): void {
 //  Politesse : une page à la fois, une pause entre deux pages, arrêt immédiat si le site refuse.
 // ============================================================
 
+// Site d'un fournisseur d'après son nom : « monting.fr » ('' si aucun site n'est noté)
+function site_du_fournisseur(string $nom): string {
+    static $sites = null;
+    if ($sites === null) {
+        $sites = [];
+        foreach (db()->query('SELECT nom, site FROM fournisseurs') as $f) $sites[mb_strtolower($f['nom'])] = domaine_de((string)$f['site']);
+    }
+    return $sites[mb_strtolower($nom)] ?? '';
+}
+
 // Rythme de lecture par fournisseur. WatchClick refuse vite (code 429) : très lent, et peu de pages par nuit.
 // « frein » : le nombre de pages par nuit s'adapte tout seul entre « min » et « haut » (voir FREIN AUTOMATIQUE plus bas) ; « max » est le départ.
 // MONTING interdit les robots d'IA dans son robots.txt : pas de lecture automatique tant que ce n'est pas décidé.
+// Reconnu par son site (et non par son nom) : renommer un fournisseur dans l'admin ne change pas la façon de le lire.
 function reglage_lecture(string $fournisseur): array {
-    return match (mb_strtolower($fournisseur)) {
-        'watchclick' => ['mode' => 'shopify', 'pause' => 600, 'max' => 12, 'frein' => true, 'min' => 3, 'haut' => 20],
-        'monting'    => ['mode' => 'manuel',  'pause' => 0,   'max' => 0],
+    return match (site_du_fournisseur($fournisseur) ?: mb_strtolower($fournisseur)) {
+        'watchclick.com', 'watchclick' => ['mode' => 'shopify', 'pause' => 600, 'max' => 12, 'frein' => true, 'min' => 3, 'haut' => 20],
+        'monting.fr', 'monting' => ['mode' => 'manuel',  'pause' => 0,   'max' => 0],
         default      => ['mode' => 'jsonld',  'pause' => 10,  'max' => 400],
     };
 }

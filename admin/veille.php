@@ -4,6 +4,7 @@
 // Les onglets Prix, Stock et À vérifier arriveront avec le script de nuit.
 require __DIR__ . '/_base.php';
 require_once __DIR__ . '/../inc/veille.php';
+require_once __DIR__ . '/../inc/fournisseurs_gerer.php';
 $moi = exiger_admin();
 
 $montres = db()->query('SELECT p.ref, p.nom, p.img, p.cat, p.stock, p.fournisseur_id FROM produits p WHERE p.actif = 1 ORDER BY p.fournisseur_id, p.ref')->fetchAll();
@@ -24,6 +25,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $action === 'auto_ruptures') {
         journaliser($moi['identifiant'], 'catalogue', 'modifiee', null, $on ? 'a allumé les ruptures automatiques (fournisseurs)' : 'a éteint les ruptures automatiques (fournisseurs)');
         $_SESSION['flash_veille'] = ['ok', $on ? 'Ruptures automatiques allumées : dès la prochaine nuit, une montre en rupture chez le fournisseur passe en Épuisée (bouton Annuler ici).' : 'Ruptures automatiques éteintes : les ruptures restent des propositions à valider.'];
         rediriger('veille.php?o=stock');
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, ['fourn_modifier', 'fourn_supprimer'], true)) {
+    // Onglet « Mes fournisseurs » : modifier ou supprimer un fournisseur
+    if (!csrf_ok()) $err[] = 'La page a expiré. Réessayez.';
+    else {
+        $ch = fn(string $k): string => is_string($_POST[$k] ?? null) ? $_POST[$k] : '';
+        try {
+            $_SESSION['flash_veille'] = ['ok', $action === 'fourn_modifier'
+                ? fourn_modifier((int)$ch('id'), $ch('nom'), $ch('couleur'), $ch('site'), $moi['identifiant'])
+                : fourn_supprimer((int)$ch('id'), $ch('choix'), (int)$ch('vers'), $ch('confirme'), (int)$ch('attendu'), $moi['identifiant'])];
+        } catch (RuntimeException $e) { $_SESSION['flash_veille'] = ['err', $e->getMessage()]; }
+        rediriger('veille.php?o=fournisseurs');
     }
 } elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && in_array($action, VEILLE_DECISIONS, true)) {
     // Décision sur une proposition : rien ne change dans le catalogue sans ce clic
@@ -107,7 +120,7 @@ $props = veille_propositions();
 $recentes = veille_ruptures_recentes();
 $retards = veille_retards();   // montres pas relues depuis plusieurs jours, par fournisseur
 $nb = ['prix' => count($props['prix']), 'stock' => count($props['stock']) + count($recentes), 'verifier' => count($props['verifier'])];
-$onglets = ['liens' => 'Liens', 'prix' => 'Prix', 'stock' => 'Stock', 'verifier' => 'À vérifier', 'historique' => 'Historique'];
+$onglets = ['liens' => 'Liens', 'prix' => 'Prix', 'stock' => 'Stock', 'verifier' => 'À vérifier', 'historique' => 'Historique', 'fournisseurs' => 'Mes fournisseurs'];
 $o = (string)($_GET['o'] ?? '');
 if (!isset($onglets[$o])) { $o = 'liens'; foreach (['prix', 'stock', 'verifier'] as $k) if ($nb[$k]) { $o = $k; break; } }
 $dernier = db()->query("SELECT * FROM veille_passages WHERE note IS NULL OR note NOT LIKE 'Essai%' ORDER BY id DESC LIMIT 1")->fetch()
@@ -130,7 +143,7 @@ admin_haut('Fournisseurs à vérifier', 'veille');
   <?php if ($flash): ?><div class="msg <?= $flash[0] ?>"><?= e($flash[1]) ?></div><?php endif; ?>
   <?php foreach ($err as $m): ?><div class="msg err"><?= e($m) ?></div><?php endforeach; ?>
 
-  <?php foreach ($retards as $nomF => $x): $n = count($x['montres']); ?>
+  <?php foreach ($o === 'fournisseurs' ? [] : $retards as $nomF => $x): $n = count($x['montres']); ?>
   <details class="vl-retard">
     <summary><i class="vl-pt" style="background:<?= e($x['couleur'] ?? '#888') ?>"></i><span><b><?= e($nomF) ?> : <?= $n ?> montre<?= $n > 1 ? 's' : '' ?> sur <?= $x['total'] ?> pas relue<?= $n > 1 ? 's' : '' ?> depuis plus de <?= VEILLE_RETARD_JOURS ?> jours</b><?php if ($x['max'] !== null): ?> <small>Rythme actuel : <?= $x['max'] ?> par nuit, pour ne pas se faire refuser.</small><?php endif; ?></span><em>Voir la liste</em></summary>
     <p class="vl-aide">Les plus anciennes d'abord. Avant de confirmer une commande, regarde le prix et le stock sur la page du fournisseur.</p>
@@ -142,7 +155,8 @@ admin_haut('Fournisseurs à vérifier', 'veille');
   </details>
   <?php endforeach; ?>
 
-  <?php if ($o !== 'liens'): ?>
+  <?php if ($o === 'fournisseurs'): ?>
+  <?php elseif ($o !== 'liens'): ?>
   <div class="vl-kpis">
     <div class="vl-kp<?= $nb['prix'] ? ' a' : ' s' ?>"><b><?= $nb['prix'] ?></b><span>prix à valider</span></div>
     <div class="vl-kp<?= $nb['stock'] ? ' a' : ' s' ?>"><b><?= $nb['stock'] ?></b><span>stocks à mettre à jour</span></div>
@@ -206,7 +220,8 @@ admin_haut('Fournisseurs à vérifier', 'veille');
     <button class="sbtn gold" type="submit" id="vl-tout-btn" disabled>Enregistrer la sélection</button>
   </form>
   <p class="note">Ces liens restent dans l'admin : ils n'apparaissent ni sur le site, ni dans le Catalogue. Le lien doit mener au site du fournisseur de la montre (<?= e(implode(', ', array_filter(array_map(fn($f) => $f['site'] ? domaine_de($f['site']) : null, $fourn)))) ?>).</p>
-<?php else: include __DIR__ . '/_veille_onglets.php'; endif; ?>
+<?php elseif ($o === 'fournisseurs'): include __DIR__ . '/_veille_fournisseurs.php';
+else: include __DIR__ . '/_veille_onglets.php'; endif; ?>
 </div>
 
 <?php if ($o === 'prix' || $o === 'verifier'): ?>

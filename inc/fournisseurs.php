@@ -35,14 +35,15 @@ function ecart_couleurs(string $a, string $b): float {
     return sqrt(($r1 - $r2) ** 2 + ($g1 - $g2) ** 2 + ($b1 - $b2) ** 2);
 }
 
-// Vérifie un nouveau fournisseur. Renvoie la liste des erreurs (vide = OK).
-function verifier_nouveau_fournisseur(string $nom, string $couleur): array {
+// Vérifie un nouveau fournisseur (ou un fournisseur modifié : $sauf = son numéro). Renvoie la liste des erreurs (vide = OK).
+function verifier_nouveau_fournisseur(string $nom, string $couleur, ?int $sauf = null): array {
     $err = [];
-    if (mb_strlen($nom) < 2 || mb_strlen($nom) > 60) $err[] = 'Donnez un nom au nouveau fournisseur (2 à 60 caractères).';
-    if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $couleur)) $err[] = 'Choisissez la couleur de la pastille du nouveau fournisseur.';
+    if (mb_strlen($nom) < 2 || mb_strlen($nom) > 60) $err[] = 'Donnez un nom au fournisseur (2 à 60 caractères).';
+    if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $couleur)) $err[] = 'Choisissez la couleur de la pastille du fournisseur.';
     if ($err) return $err;
     foreach (fournisseurs() as $f) {
-        if (mb_strtolower($f['nom']) === mb_strtolower($nom)) $err[] = "Le fournisseur « {$f['nom']} » existe déjà : choisissez-le dans la liste.";
+        if ($f['id'] === $sauf) continue;
+        if (mb_strtolower($f['nom']) === mb_strtolower($nom)) $err[] = "Le fournisseur « {$f['nom']} » existe déjà" . ($sauf === null ? ' : choisissez-le dans la liste.' : ' : choisissez un autre nom.');
         elseif (ecart_couleurs($f['couleur'], $couleur) < 60) $err[] = "Cette couleur est déjà prise (ou trop proche de celle de « {$f['nom']} ») : choisissez-en une autre.";
     }
     return $err;
